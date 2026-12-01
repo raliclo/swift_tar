@@ -203,10 +203,12 @@ provenance fields in `version-win.txt`, and the packaging step copies that file
 into the Windows ZIP as `version.txt` for release verification.
 
 The stamp file is suffixed by platform — `version-mac.txt`, `version-win.txt`,
-`version-musl-<arch>.txt`, and an uncommitted `version-linux.txt` from a glibc development
+`version-musl-<arch>.txt`, and `version-linux.txt` from a glibc development
 build — because it records which libraries *this* build linked
 against. With a single shared file, whichever platform built last would overwrite
-the other's provenance.
+the other's provenance. None of them is committed (since 2026-12-01): every build
+rewrites them, so a committed copy only drifts from the source. A release's record is
+the `version.txt` that `release.zsh` puts in each archive, written by the CI build.
 
 The remaining external codecs (bzip2, xz, lz4, lzip) require their corresponding
 Scoop CLI tools; `build_tool_install-win.bat` bootstraps and installs the complete
@@ -1151,7 +1153,7 @@ publish_rewrite.zsh sourced: publish.zsh's package-file rewrite
 release-notes/<X.Y.Z>.md  the notes of each release, used by publish.zsh
 win_dlls.zsh        sourced: release.zsh's choice of the Windows runtime DLLs to ship
 Formula/swift_tar.rb  Homebrew formula (this repository is its own tap)
-version-mac.txt / version-win.txt / version-musl-<arch>.txt   per-platform build stamp + linkage provenance (version-linux.txt, from a glibc development build, is not committed)
+version-<platform>.txt   per-platform build stamp + linkage provenance, written by each build, not committed (a release ships its own as version.txt)
 licenses/           third-party licences shipped in the Linux and Windows archives (see licenses/README.md)
 build_libarchive.zsh / build_libarchive-win.zsh  static ZIP backend builds
 libarchive_zip_bridge.c  shared macOS/Windows ZIP C ABI

@@ -81,6 +81,13 @@ version_file="version-win.txt"
 #
 # grep 沒有輸出時以 1 結束，在此即代表檔案裡只有 zlib 鍵；僅容忍該狀態。檔案不存在會先被
 # 拒絕，所以真正的 grep 錯誤（2）仍會讓建置失敗，而不是產生一份被截斷的紀錄。
+#
+# version-win.txt is not tracked since 2026-12-01 (CI writes it; release.zsh ships it in the
+# archive as version.txt), and this is the first Windows build step, so a fresh checkout seeds
+# it empty here. The check below still stands for the scripts that follow.
+# version-win.txt 自 2026-12-01 起不再受追蹤（由 CI 寫出；release.zsh 以 version.txt 之名放進封存），
+# 而這是 Windows 建置的第一步，所以新 checkout 在這裡先建一個空檔。下面的檢查對後續腳本照舊成立。
+[ -f "$version_file" ] || : > "$version_file"
 [ -f "$version_file" ] || { echo "[FAIL] $version_file missing / 找不到 $version_file" >&2; exit 1; }
 tmp_version="$version_file.tmp"
 {

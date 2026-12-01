@@ -163,8 +163,10 @@ provenance 欄位，封裝步驟也會將該檔案以 `version.txt` 之名放入
 release 驗證。
 
 版本戳檔案依平台加後綴——`version-mac.txt`、`version-win.txt`、`version-musl-<arch>.txt`，
-以及不入版控、由 glibc 開發建置產生的 `version-linux.txt`——因為它記錄的是*本次*建置實際連結到哪些函式庫。共用單一檔案時，
-最後建置的那個平台會覆寫掉另一個平台的 provenance。
+以及由 glibc 開發建置產生的 `version-linux.txt`——因為它記錄的是*本次*建置實際連結到哪些函式庫。共用單一檔案時，
+最後建置的那個平台會覆寫掉另一個平台的 provenance。這些檔案都不入版控（自 2026-12-01 起）：每次建置都會
+改寫它們，提交的那份只會與原始碼脫節。正式版的紀錄是 `release.zsh` 放進每份封存的 `version.txt`，由 CI
+建置寫出。
 
 其餘外部 codec（bzip2、xz、lz4、lzip）仍需要對應的 Scoop CLI 工具；
 `build_tool_install-win.bat` 會先完成 bootstrap，再交給
@@ -965,7 +967,7 @@ publish_rewrite.zsh 供 source：publish.zsh 改寫套件檔的部分
 release-notes/<X.Y.Z>.md  每個正式版的 release notes，publish.zsh 用它
 win_dlls.zsh        供 source：release.zsh 挑選 Windows 要附的 runtime DLL
 Formula/swift_tar.rb  Homebrew formula（這個 repo 本身就是 tap）
-version-mac.txt / version-win.txt / version-musl-<arch>.txt   各平台的建置版本戳與連結來源（glibc 開發建置的 version-linux.txt 不入版控）
+version-<平台>.txt   各平台的建置版本戳與連結來源，由每次建置寫出，不入版控（正式版的那份以 version.txt 隨封存出貨）
 licenses/           隨 Linux 與 Windows 封存出貨的第三方授權（見 licenses/README.md）
 build_libarchive.zsh / build_libarchive-win.zsh  靜態 ZIP 後端建置
 libarchive_zip_bridge.c  macOS/Windows 共用 ZIP C ABI

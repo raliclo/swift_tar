@@ -40,7 +40,7 @@ log_msg() { print -r -- "[swift_tar-musl] $*" }
 
 # Two modes / 兩種模式:
 #   aarch64 | x86_64   the release build: public, cross or native, release/linux-<arch>/swift_tar,
-#                      version-musl-<arch>.txt (committed). / 正式版：公開版，交叉或原生。
+#                      version-musl-<arch>.txt (not committed; release.zsh ships it as version.txt). / 正式版：公開版，交叉或原生。
 #   native             the Linux dev/test build that compile_tar-linux.zsh --musl asks for: this host's
 #                      arch, on Linux only, release/swift_tar, version-linux.txt (not committed),
 #                      LZFSE included when SWIFT_TAR_LZFSE=1. Without --musl,
@@ -162,9 +162,9 @@ if [[ $HOST == Linux ]]; then
 fi
 
 # The release build names its target; native keeps the host's "linux", so its build
-# directories and version-linux.txt never touch the committed release records.
+# directories and version-linux.txt never touch the release build's.
 # 正式版指名目標；native 沿用主機的「linux」，所以它的 build 目錄與 version-linux.txt 不會碰到
-# commit 進 repo 的正式版紀錄。
+# 正式版建置的那些。
 if [[ $MODE == native ]]; then
   unset SWIFT_TAR_PLATFORM
   out=release/swift_tar

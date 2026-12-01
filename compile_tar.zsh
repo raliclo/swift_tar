@@ -126,6 +126,13 @@ mkdir -p release
 # zlib 與 bzip2 必然落後一次建置：它們的紀錄是以 otool 自完成的執行檔讀回，而那不可能發生在
 # 戳記被編進去之前。兩者取自 SDK，只隨 OS 變動。zlib 改回 SDK 版，是因為在 Apple M4 上系統
 # libz 的 inflate 比固定版 1.3.2 快約 1.9 倍，而 deflate 輸出逐位元組相同；見 build_codecs.zsh。
+# version-<platform>.txt is not tracked since 2026-12-01: CI writes it and release.zsh ships it in
+# each archive as version.txt. A fresh checkout has none, and build_codecs.zsh refuses to run
+# without it, so seed it empty as compile_tar-linux.zsh and compile_tar-musl.zsh do.
+# version-<平台>.txt 自 2026-12-01 起不再受追蹤：由 CI 寫出，release.zsh 以 version.txt 之名放進每份
+# 封存。新 checkout 裡沒有它，而 build_codecs.zsh 缺它就拒絕執行，所以比照 compile_tar-linux.zsh 與
+# compile_tar-musl.zsh 先建一個空檔。
+[[ -f version-$(swift_tar_platform).txt ]] || : > "version-$(swift_tar_platform).txt"
 zsh ./build_codecs.zsh
 zsh ./build_libarchive.zsh
 

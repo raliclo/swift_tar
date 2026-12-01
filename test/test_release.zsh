@@ -83,7 +83,12 @@ else
   SP=$TMP/strip
   mkdir -p "$SP"
   print -r -- 'int helper(int x) { return x + 1; } int main(void) { return helper(-1); }' > "$SP/p.c"
-  clang "$SP/p.c" -o "$SP/full"
+  # A clang that targets MSVC leaves no symbol table in the program, stripped or not, unless the
+  # linker is asked for one. / 以 MSVC 為目標的 clang 不論 strip 與否都不會在程式裡留下符號表，除非
+  # 要求連結器寫入。
+  symtab=()
+  [[ $(clang -print-target-triple) == *-windows-msvc* ]] && symtab=(-fuse-ld=lld -Wl,/debug:symtab)
+  clang "$SP/p.c" -o "$SP/full" $symtab
   cp "$SP/full" "$SP/stripped"; strip "$SP/stripped"
   print -r -- 'not a binary' > "$SP/text"
   rc=0; swift_tar_unstripped "$NM" "$SP/full" > "$SP/out" || rc=$?

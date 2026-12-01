@@ -52,6 +52,9 @@ SRC="$TMP/src"
 mkdir -p "$SRC/tree/a/b" "$SRC/tree/c"
 print -r -- one > "$SRC/tree/a/b/f1.txt"
 print -r -- two > "$SRC/tree/c/f2.txt"
+# Without winsymlinks the MSYS `ln -s` copies the file, and there is no symlink to test.
+# 沒有 winsymlinks 時 MSYS 的 `ln -s` 會複製檔案，就沒有 symlink 可測。
+case "$(uname -s)" in MSYS*|MINGW*|CYGWIN*) export MSYS=winsymlinks:native ;; esac
 ln -s ../c/f2.txt "$SRC/tree/a/link"
 HAVE_FIFO=0
 case "$(uname -s)" in
@@ -276,6 +279,15 @@ case "$(uname -s)" in
     acl() { MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$1")" "${@:2}" >/dev/null; }
     acl "$DENY/src/한글.txt" /deny "${USERNAME}:(R)"
     acl "$DENY/src/😀.txt" /deny "${USERNAME}:(RD)"
+    # Elevated (the GitHub runner), libarchive's stat and open both get past the denies, and the
+    # bridge's own open is the one refused: both files are then named by its message instead.
+    # Presumably the backup privilege; only the messages were observed (run 46664482851).
+    # 提升權限時（GitHub runner），libarchive 的 stat 與開啟都越過了拒絕，被擋下的是 bridge 自己的
+    # 開啟：兩個檔案改由它的訊息指名。推測是備份權限所致；觀察到的只有訊息（run 46664482851）。
+    want_stat='src/한글.txt: Cannot stat' want_open="Couldn't open src/😀.txt"
+    if MSYS2_ARG_CONV_EXCL='*' /c/Windows/System32/whoami.exe /groups | grep -qF 'S-1-16-12288'; then
+      want_stat='src/한글.txt: cannot open, left out' want_open='src/😀.txt: cannot open, left out'
+    fi
     for v in "" "--zip-unsorted"; do
       label="--zip${v:+ $v}"
       rm -f -- "$DENY/u.zip"
@@ -288,10 +300,10 @@ case "$(uname -s)" in
       # `[[ 😀 == 😀 ]]` 為真，而 한글 這類 BMP 名稱比對得到（2026-11-13）。
       hex() { print -rn -- "$1" | od -An -tx1 | tr -d ' \n'; }
       err=$(<"$TMP/deny.err")
-      [[ $err == *'src/한글.txt: Cannot stat'* ]] \
+      [[ $err == *"$want_stat"* ]] \
         && ok "$label unreadable non-ANSI names: a file that cannot be stat'ed is named" \
         || bad "$label unreadable non-ANSI names: a file that cannot be stat'ed is named ($(head -c 300 "$TMP/deny.err"))"
-      [[ $(hex "$err") == *$(hex "Couldn't open src/😀.txt")* ]] \
+      [[ $(hex "$err") == *$(hex "$want_open")* ]] \
         && ok "$label unreadable non-ANSI names: a file that cannot be opened is named" \
         || bad "$label unreadable non-ANSI names: a file that cannot be opened is named ($(head -c 300 "$TMP/deny.err"))"
       [[ $err == *'??'* ]] && bad "$label unreadable non-ANSI names: no '??' on stderr" \

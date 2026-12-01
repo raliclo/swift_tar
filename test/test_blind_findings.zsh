@@ -492,7 +492,15 @@ fi
 ref_tar="$SYS_TAR"
 [ -x /c/Windows/System32/tar.exe ] && ref_tar=/c/Windows/System32/tar.exe
 rm -rf "$TMP/u2b"; mkdir -p "$TMP/u2b"
-if "$ref_tar" -xf "$TMP/u2.tar" -C "$TMP/u2b" >/dev/null 2>&1 \
+# The Windows bsdtar cannot handle names outside the ANSI code page at all: archiving them it
+# crashes (139), extracting them it skips them (measured on 3.8.9 with 한글 under code page 950;
+# the GitHub runner fails the same way with Chinese names). It can judge this archive only if it can archive
+# the same tree itself.
+# Windows 的 bsdtar 完全處理不了 ANSI 字碼頁以外的名稱：建立封存時當掉（139），解開時略過（以 3.8.9 在
+# 950 字碼頁下用 한글 實測；GitHub runner 對中文名稱同樣失敗）。它自己能封存同一棵樹時，才能拿來判斷。
+if ! "$ref_tar" -cf "$TMP/u2probe.tar" -C "$UNI2" src >/dev/null 2>&1; then
+  echo "SKIP: non-ASCII names by the system tar (it cannot archive these names itself)"
+elif "$ref_tar" -xf "$TMP/u2.tar" -C "$TMP/u2b" >/dev/null 2>&1 \
    && diff -r "$UNI2/src" "$TMP/u2b/src" >/dev/null 2>&1; then
   ok "non-ASCII names survive extraction by the system tar"
 else
@@ -709,7 +717,12 @@ if [ -n "$z_producer" ]; then
   printf 'alpha\n' > "$ZS/a.txt"
   head -c 30000 /dev/urandom > "$ZS/c.bin"
   printf 'u\n' > "$ZS/繁體.txt"
-  COPYFILE_DISABLE=1 "$z_producer" -a -cf "$TMP/z.tar.Z" -C "$ZS" . >/dev/null 2>&1
+  # Without the non-ASCII member where the producer cannot archive it (see the system tar above).
+  # 產生器無法封存那個非 ASCII 成員時就不放它（見上方的 system tar）。
+  if ! COPYFILE_DISABLE=1 "$z_producer" -a -cf "$TMP/z.tar.Z" -C "$ZS" . >/dev/null 2>&1; then
+    rm -f "$ZS/繁體.txt" "$TMP/z.tar.Z"
+    COPYFILE_DISABLE=1 "$z_producer" -a -cf "$TMP/z.tar.Z" -C "$ZS" . >/dev/null 2>&1
+  fi
 
   # 1f 9d is the LZW magic; if the producer quietly wrote something else the
   # rest of this block would be testing the wrong filter.

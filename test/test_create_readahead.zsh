@@ -124,8 +124,12 @@ ln -s /nonexistent "$SRC/d4/f20_dangling"
 ln "$SRC/d5/f1.bin" "$SRC/d5/f15_hard"
 # mkfifo via `if` so a platform without FIFOs (Windows) skips rather than aborting
 # under set -e. / 以 if 包住 mkfifo，使無 FIFO 的平台（Windows）skip 而非在 set -e 下中止。
+# Not on Windows even where mkfifo exists: MSYS2's makes a file only the MSYS runtime sees as a
+# FIFO, and a native program sees a regular one (run 46664482851, 4 failures).
+# Windows 上即使有 mkfifo 也不用：MSYS2 的 mkfifo 建出的檔案只有 MSYS runtime 當成 FIFO，原生程式看到的
+# 是一般檔案（run 46664482851，4 項失敗）。
 have_fifo=0
-if mkfifo "$SRC/d6/f12_fifo" 2>/dev/null; then have_fifo=1; fi
+if (( ! IS_WIN )) && mkfifo "$SRC/d6/f12_fifo" 2>/dev/null; then have_fifo=1; fi
 print -r -- skipme > "$SRC/d7/f13.skip"
 
 WANT=$(manifest "$SRC")

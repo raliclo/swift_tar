@@ -1,0 +1,94 @@
+# Every test/test_*.zsh on Windows, one after another, against a build of this commit (with LZFSE).
+# 在 Windows 上以這個 commit 的建置（含 LZFSE），逐一執行每一支 test/test_*.zsh。
+#
+# release.yml builds and packages for Windows but runs none of test/ there; the full suite was only ever run by hand,
+# and on 2026-11-13 and later it was cut short by low memory. All tests run even when one fails; the job then fails,
+# and every log is uploaded.
+# release.yml 會在 Windows 建置與打包，但不跑任何 test/；完整測試一直只靠手動執行，且曾因記憶體不足而中斷。某支測試
+# 失敗時其餘仍會執行；最後 job 以失敗結束，並上傳每一份日誌。
+name: Test (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["**.swift", "**.c", "**.h", "test/**", "verifications/**", "compile_tar-win.zsh", "build_*-win.zsh", "patch/**",
+            ".github/workflows/test-windows.yml"]
+
+permissions:
+  contents: read
+
+env:
+  SWIFT_VERSION: "6.4.3"
+
+jobs:
+  test:
+    name: test windows-x86_64
+    runs-on: windows-2025
+    timeout-minutes: 300
+    steps:
+      # Swift, zsh, LF and the submodules as in release.yml, where each step's reason is written down.
+      # Swift、zsh、LF 與子模組同 release.yml，各步驟的理由寫在那裡。
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          build_arch: amd64
+          swift-version: swift-${{ env.SWIFT_VERSION }}-release
+          swift-build: ${{ env.SWIFT_VERSION }}-RELEASE
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          path-type: inherit
+          install: zsh zstd bzip2 xz lz4 lzip zip unzip tar diffutils openssl python
+      - name: LF line endings / LF 換行
+        shell: bash
+        run: git config --system core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: false
+      # lzfse2 is named by an ssh URL in .gitmodules; it is public, so https needs no key.
+      # .gitmodules 以 ssh 網址指向 lzfse2；它是公開的，走 https 不需要金鑰。
+      - name: Submodules / 子模組
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init libarchive zlib zstd lz4 xz lzfse2
+      - name: Build / 建置
+        shell: msys2 {0}
+        run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          zsh ./build_zlib-win.zsh
+          zsh ./build_zstd-win.zsh
+          zsh ./compile_tar-win.zsh
+          release/swift_tar.exe --version
+      - name: Tests / 測試
+        shell: msys2 {0}
+        run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          mkdir -p test-logs
+          zsh <<'ZSH'
+          set -uo pipefail
+          failed=()
+          for t in test/test_*.zsh; do
+            name=${t:t:r} start=$SECONDS
+            timeout --kill-after=15 1800 zsh $t </dev/null > test-logs/$name.log 2>&1
+            rc=$?
+            printf 'rc=%-4s %5ss  %-32s %s\n' $rc $(( SECONDS - start )) $name "$(tail -n 1 test-logs/$name.log | tr -d '\r')" | tee -a test-logs/summary.txt
+            (( rc == 0 )) || failed+=($name)
+          done
+          for name in $failed; do
+            printf '\n==== %s\n' $name
+            grep -aE 'FAIL|error|not found' test-logs/$name.log | head -20
+            printf -- '---- last lines / 末幾行\n'
+            tail -n 15 test-logs/$name.log
+          done
+          printf '\n%d test file(s) failed / 支測試失敗：%s\n' ${#failed} "${failed[*]}"
+          (( ${#failed} == 0 ))
+          ZSH
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: test-logs-windows
+          path: test-logs
+          if-no-files-found: warn

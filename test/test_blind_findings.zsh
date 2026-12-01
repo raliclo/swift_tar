@@ -1210,7 +1210,12 @@ done
 # 永久卡住：實測 10 秒 timeout 下 rc=124，而 GNU tar 只花 110 ms。只要有一個既存
 # 管線就會觸發，封存不必有惡意。此處的斷言就是那個 timeout——沒有它，回歸不會讓
 # 測試失敗，而是讓測試停住。
-if command -v mkfifo >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1 &&
+# Not on Windows even where mkfifo exists: MSYS2's makes a file only the MSYS runtime sees as a
+# FIFO, and the native swift_tar sees a regular one (CI run 46675704221).
+# Windows 上即使有 mkfifo 也不用：MSYS2 的 mkfifo 建出的檔案只有 MSYS runtime 當成 FIFO，原生的 swift_tar
+# 看到的是一般檔案（CI run 46675704221）。
+case "$(uname -s)" in MSYS*|MINGW*|CYGWIN*) IS_WIN=1 ;; *) IS_WIN=0 ;; esac
+if (( ! IS_WIN )) && command -v mkfifo >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1 &&
    mkfifo "$TMP/probe.fifo" 2>/dev/null; then
   rm -f "$TMP/probe.fifo"
   mkdir -p "$TMP/fifosrc" && printf 'content\n' > "$TMP/fifosrc/member.txt"
@@ -2322,7 +2327,7 @@ print -r -- small > "$NS/src/small.txt"
 head -c $(( (4 << 20) + 1 )) /dev/zero > "$NS/src/big.bin"
 print -r -- inner > "$NS/src/d/inner.txt"
 ln -s small.txt "$NS/src/link" 2>/dev/null || true
-command -v mkfifo >/dev/null 2>&1 && mkfifo "$NS/src/fifo" 2>/dev/null || true
+(( ! IS_WIN )) && command -v mkfifo >/dev/null 2>&1 && mkfifo "$NS/src/fifo" 2>/dev/null || true
 print -r -- ref > "$NS/ref"
 # `|| true`: a touch without -d, or without -h for the link, fails the checks below with
 # its own message visible, rather than ending the suite under `set -e`.

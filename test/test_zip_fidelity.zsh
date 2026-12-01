@@ -287,6 +287,11 @@ case "$(uname -s)" in
     want_stat='src/한글.txt: Cannot stat' want_open="Couldn't open src/😀.txt"
     if MSYS2_ARG_CONV_EXCL='*' /c/Windows/System32/whoami.exe /groups | grep -qF 'S-1-16-12288'; then
       want_stat='src/한글.txt: cannot open, left out' want_open='src/😀.txt: cannot open, left out'
+      # The bridge's message never had the '??' bug, so an elevated pass says nothing about the
+      # fix or patch 0004; the SKIP keeps a green CI log from reading as if it did.
+      # bridge 自己的訊息從來沒有 '??' 的問題，所以提升權限時通過，並不代表該修正或 patch 0004
+      # 有效；印出 SKIP，以免 CI 全綠被讀成已驗過。
+      echo "SKIP: 'Cannot stat' and \"Couldn't open\" with non-ANSI names (elevated; patch 0004 is not exercised)"
     fi
     for v in "" "--zip-unsorted"; do
       label="--zip${v:+ $v}"

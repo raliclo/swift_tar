@@ -286,7 +286,9 @@ POSIX 建置照舊套用全部,0004 在那裡改的檔案不會被編譯。
 
 **上游修好了要怎麼知道**:同 0001。若上游在 stat 失敗時已為項目命名,或錯誤字串改以 UTF-8
 格式化名稱,刪掉這份 patch;`test/test_zip_fidelity.zsh` 的「unreadable non-ANSI names」
-一段(只在 Windows 執行)會確認行為仍在。
+一段(只在 Windows 執行)會確認行為仍在。**要在未提升權限的 shell 執行**:以系統管理員身分執行時
+(GitHub runner 即是,run 46664482851)走不到 `Cannot stat` 與 `Couldn't open`,該段會印 SKIP,
+即使通過也不能作為刪除這份 patch 的依據(2026-12-01)。
 
 Names the entry before libarchive's Windows disk reader fails with "Cannot stat", as its
 "Couldn't open" path already does, so the bridge can report the file under its UTF-8 name;
@@ -294,4 +296,7 @@ libarchive formats the name with %ls through the "C" locale, and `한글.txt` an
 came out as `src/??.txt`. Windows applies this patch alone, naming it to `apply_patches.zsh`
 and reverting it in a trap; 0001-0003 stay off Windows -- 0001 acts only on Apple, 0003 is
 called only under `SWIFT_TAR_ZIP_PARALLEL`, which Windows does not define, and 0002 would turn a data-less FIFO member from an empty file into a skipped one there. POSIX
-builds apply everything as before; the file 0004 touches is not compiled on them.
+builds apply everything as before; the file 0004 touches is not compiled on them. Run the
+"unreadable non-ANSI names" section of `test/test_zip_fidelity.zsh` unelevated before dropping
+this patch: elevated, as on the GitHub runner (run 46664482851), neither message is reached and
+the section prints a SKIP, so its pass is no evidence (2026-12-01).

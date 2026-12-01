@@ -285,6 +285,13 @@ Windows（Swift 6.4.2）：建置 0 警告；87b97d9 的舊執行檔在新段失
 Fixed in the bridge from the entry's own UTF-8 name, with patch 0004 (Windows only) naming the entry before
 "Cannot stat". The old binary fails the new Windows section and the new one passes, on Windows with Swift 6.4.2.
 
+**涵蓋落差（2026-12-01）**：Windows CI 以提升的權限執行，icacls 的拒絕擋不住 libarchive 的 stat 與開啟，兩個檔都改由
+bridge 自己的「cannot open, left out」指名（run 46664482851），而那條訊息本來就沒有 `??` 的問題。因此 CI 全綠不代表這個
+修正或 patch 0004 仍有效；只有未提升權限的本機執行驗得到。測試在提升權限時會印 SKIP 說明。
+Coverage gap: the Windows CI runs elevated, where the denies stop neither libarchive's stat nor its open, and both
+files are named by the bridge's own message, which never had the bug. Only an unelevated run checks this fix and
+patch 0004; the test prints a SKIP when elevated.
+
 **實測 2026-11-07（Windows，ANSI 字碼頁 950）**：`src/` 內放 `plain.txt`、`中文.txt`、`한글.txt`、`😀.txt`，後兩者以
 `icacls <檔> /deny <user>:(R)`（stat 失敗）或 `(RD)`（開啟失敗）設為讀不到，再 `swift_tar -c --zip -f u.zip src`：
 

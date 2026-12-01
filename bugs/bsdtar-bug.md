@@ -221,18 +221,16 @@ The exposure needs no unusual setup — a WSL `ln -s` anywhere in the tree, and 
 
 ## Why this mattered here
 
-On 2026-10-22 a review asked whether `swift_tar -c` should exit non-zero when it
-reports a skipped member, as GNU tar does for a dangling link. The first answer
-given was that GNU tar's default is non-zero and `swift_tar` therefore diverges
-from it — reasoning from one reference implementation.
+The question was whether `swift_tar -c` should exit non-zero when it reports a
+skipped member, as GNU tar does for a dangling link. Reasoning from GNU tar alone
+says yes: its default is non-zero, so `swift_tar` diverges from it.
 
-2026-10-22 的一次審查問到：`swift_tar -c` 在回報略過成員時是否該以非零結束，一如 GNU tar
-對斷鏈的處理。最初的回答是「GNU tar 的預設就是非零，故 `swift_tar` 與之分歧」——那是只依據
-一個參照實作的推理。
+問題是：`swift_tar -c` 在回報略過成員時是否該以非零結束，一如 GNU tar 對斷鏈的處理。
+只依據 GNU tar 推理，答案是肯定的：它的預設就是非零，故 `swift_tar` 與之分歧。
 
-Measuring the second one inverted the argument:
+Measuring the second reference implementation inverts the argument:
 
-量了第二個之後，論點反轉：
+量了第二個參照實作之後，論點反轉：
 
 - bsdtar returns non-zero on cases 1–3 and is **the implementation that loses the
   most data** in all three. Non-zero is not evidence of care.
@@ -241,14 +239,14 @@ Measuring the second one inverted the argument:
 - The two disagree on the exit code for every fixture here except case 1.
 
 so `swift_tar`'s documented behaviour — report the skip on stderr, archive
-everything else, exit 0 on create — was **kept**, and the real defect the review
-had found was a different one: on Windows, `-h` was dropping the entire subtree
-under an LX link (case 2, 3 members instead of 5). That was fixed the same day;
-the exit code was not changed.
+everything else, exit 0 on create — was **kept**. The fixtures did expose a
+different defect in `swift_tar`: on Windows, `-h` dropped the entire subtree under
+an LX link (case 2, 3 members instead of 5). That has been fixed; the exit code was
+not changed.
 
 因此 `swift_tar` 既有的文件化行為——把略過回報到 stderr、其餘全部封存、建立作業以 0 結束
-——被**保留**；而該次審查真正找到的缺陷是另一個：在 Windows 上，`-h` 會丟掉 LX 連結底下的
-整棵子樹（案例 2，3 個成員而非 5 個）。那個在同日修好，退出碼未變。
+——被**保留**。這組測資確實揭露了 `swift_tar` 的另一個缺陷：在 Windows 上，`-h` 會丟掉 LX
+連結底下的整棵子樹（案例 2，3 個成員而非 5 個）。該缺陷已修正，退出碼未變。
 
 The lesson worth keeping is the method, not the verdict: **"the reference
 implementation does X" is not a fact until more than one of them has been
@@ -299,7 +297,7 @@ Two fixtures, 7 sibling files each: `mmm -> nowhere` (dangling, `lstat` works), 
 |---|---|---|
 | bsdtar 3.5.3 `-h` | **0** | **stored as a symlink** (`lrwx ./mmm -> nowhere`), silently |
 | gtar 1.35 `-h` | 1 / 2 | dropped, reported |
-| swift_tar `-h` | 0 | skipped, reported — **changed later the same day**, see below |
+| swift_tar `-h` | 0 | stored as a link, reported (see note below) |
 
 All 7 siblings survive in every case. A third behaviour worth recording: **bsdtar's
 `-h` falls back to `lstat` and stores the link itself, with no message and exit 0.**
@@ -307,19 +305,17 @@ All 7 siblings survive in every case. A third behaviour worth recording: **bsdta
 That is not data loss, but an archive built with `-h` is documented to contain no
 symlink entries at all, and a caller relying on that gets one anyway.
 
-> **The swift_tar row above is the pre-fix behaviour.** Later on 2026-10-22 the two
-> `--dereference cannot follow it` sites were changed to store the link itself as
-> bsdtar does, so the member is no longer dropped; unlike bsdtar it still reports
-> what it did. The entry in that row is now `stored as a link, reported`, exit 0.
-> bsdtar's measurement here is what prompted the change: dropping a member to signal
-> "I could not dereference this" loses more than it communicates. bsdtar's own
-> silence was not copied.
+> **The swift_tar row is the current behaviour.** swift_tar originally skipped such
+> a member and reported it (`--dereference cannot follow it`). Both sites now store
+> the link itself as bsdtar does, so the member is no longer dropped; unlike bsdtar it
+> still reports what it did. bsdtar's measurement here is what prompted the change:
+> dropping a member to signal "I could not dereference this" loses more than it
+> communicates. bsdtar's own silence was not copied.
 >
-> **上表 swift_tar 那一列是修正前的行為。** 2026-10-22 當日稍後，兩處
-> `--dereference cannot follow it` 已改為比照 bsdtar 存下連結本身，成員不再被丟掉；與
-> bsdtar 不同的是它仍會回報自己做了什麼。該列現在應為「存成連結、有回報」、退出 0。
-> 促成這項改動的正是此處對 bsdtar 的量測：用「丟掉一個成員」來表示「我無法解參照」，
-> 失去的比傳達的多。但 bsdtar 的沉默沒有一併照抄。
+> **上表 swift_tar 那一列是目前的行為。** swift_tar 原本會略過這種成員並回報
+> （`--dereference cannot follow it`）。兩處現已改為比照 bsdtar 存下連結本身，成員不再被
+> 丟掉；與 bsdtar 不同的是它仍會回報自己做了什麼。促成這項改動的正是此處對 bsdtar 的量測：
+> 用「丟掉一個成員」來表示「我無法解參照」，失去的比傳達的多。但 bsdtar 的沉默沒有一併照抄。
 
 全部 7 個兄弟項目在每一種情況下都存活。第三個值得記下的行為：**bsdtar 的 `-h` 會退回
 `lstat` 並存下連結本身，沒有任何訊息、退出 0。** `-h` 要求它解參照，它卻存了一個 symlink

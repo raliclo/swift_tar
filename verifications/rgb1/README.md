@@ -20,15 +20,14 @@ a numpy dependency in the latter, and two first-class `.py` programs
 ## Scope / 適用範圍
 
 The exception covers this directory. It is not a general licence to add Python
-elsewhere in `multissh`, `swift_tar` or `lzfse2`.
+elsewhere in `swift_tar`.
 
 The Perl rule applies here too: do not introduce `perl`, and do not use
 `shasum`, which is a Perl script (use `sha256sum`, which is present on all four
-nodes while `shasum` is absent on the Buildroot guest).
+test platforms while `shasum` is absent on the Buildroot guest).
 
-本例外僅適用於這個目錄，不構成在 `multissh`、`swift_tar` 或 `lzfse2` 其他地方加入
-Python 的通行證。
+本例外僅適用於這個目錄，不構成在 `swift_tar` 其他地方加入 Python 的通行證。
 
 Perl 的規則在這裡同樣適用：不要引入 `perl`，也不要使用 `shasum`——它是一支 Perl
 腳本（請用
-`sha256sum`——四個節點都有，而 Buildroot guest 上沒有 `shasum`）。
+`sha256sum`——四個測試平台都有，而 Buildroot guest 上沒有 `shasum`）。

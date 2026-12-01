@@ -2,9 +2,8 @@
 
 - **English: [README.md](README.md)**
 
-本目錄收錄 swift_tar 的臨時量測腳本，涵蓋主 benchmark pipeline
-（`../../benchmark.zsh`／`../../benchmark2.zsh`）未測試的行為。這些結果屬於
-探索性質；採信結論前，請先閱讀各節的「狀態」。
+本目錄收錄 swift_tar 的臨時量測腳本，涵蓋主 benchmark pipeline 未測試的行為。
+這些結果屬於探索性質；採信結論前，請先閱讀各節的「狀態」。
 
 ## 加密吞吐量、RSS 與大小開銷
 
@@ -192,9 +191,8 @@ Windows build `swift_tar 20260718-171714` 已完成以下驗證：
 ## tgz_inflight_rss.zsh
 
 **問題**：swift_tar 的 `-n` 旗標（chunk-parallel gzip 的在途 chunk 並行數）
-是否控制 TGZ encode／decode 的 peak RSS？`zshrc.zsh` 的 `getar()` 沒有傳入
-`-n`，因此 TGZ benchmark 使用預設值 `inflight = cores*2`（R45-Mac 測試機
-為 10 核心，因此預設是 20）。
+是否控制 TGZ encode／decode 的 peak RSS？未傳入 `-n` 的執行使用預設值
+`inflight = cores*2`（macOS 測試機為 10 核心，因此預設是 20）。
 
 **使用方式**：
 
@@ -203,7 +201,7 @@ swift_tar/verifications/tgz_inflight_rss.zsh <path-to-corpus>
 ```
 
 **原始輸出**：[`tgz_inflight_rss_output.txt`](tgz_inflight_rss_output.txt)。
-腳本每次執行都會用最新 stdout 覆寫此檔案。測試使用 R45-Mac 機器上的真實
+腳本每次執行都會用最新 stdout 覆寫此檔案。測試使用 10 核心 macOS 測試機上的真實
 `claw-code` 語料（約 1.3GB）。
 
 ### 記憶體為何有界
@@ -222,7 +220,7 @@ swift_tar/verifications/tgz_inflight_rss.zsh <path-to-corpus>
 
 ### macOS 結果摘要
 
-> **狀態**：僅在 R45-Mac 測試機完成驗證。Windows 的平台特定結果請參考
+> **狀態**：僅在 macOS 測試機完成驗證。Windows 的平台特定結果請參考
 > 下一節。
 
 | 方向 | Peak RSS |
@@ -573,7 +571,7 @@ claw-code（1.4 GB，5,448 個檔案）：
 `test_no_links` 在四個平台皆為 25/0，Windows 上是以真正的 symlink 測試。aarch64 VM 沒有 Swift
 工具鏈，所以那裡執行的是發布版執行檔，而不是整套測試。macOS 與 Linux 的建置沒有警告；Windows
 建置有與 0.1.2 相同的 22 個連結器警告。之後各節點都安裝了發布版（brew、scoop、WSL 的
-`~/.local/bin`、VM 上 LinuxCS 的釘選），回報皆為 `swift_tar 0.1.3 (v0.1.3 / 6b96dc37)`。
+`~/.local/bin`、VM 上的釘選安裝），回報皆為 `swift_tar 0.1.3 (v0.1.3 / 6b96dc37)`。
 
 ## Windows：C 相依改用 clang 而非 MSVC 建置
 
@@ -623,11 +621,10 @@ swift_tar 端到端（`win_clang_deps.zsh`），相對全 MSVC 版：
 | zip 解出（會寫檔） | 106.4 MB/s | +0.5% | **−1.5%** |
 
 三個版本寫出的 `.tgz`、`.tzst`、`.zip` 逐位元組相同。zlib 的 deflate 在 clang 下快約 10%，inflate 慢
-1.5–2%，五輪每一輪都較慢，是真的而非雜訊；為了編碼端的收益接受這個交換。
-更正 2026-10-31：撐得住這句話的只有 `tgz --cat`——全 clang 在那裡五輪皆較慢（最佳值 −2.0%、中位數 −2.1%）。
-−1.5% 來自 `zip 解出`，它撐不住：全 clang 有兩輪較快（13.479 對 13.546、13.575 對 13.689），中位數差距
-−0.5%，而 MSVC 自身輪與輪之間就差 3.3%；且它會寫檔，不是 inflate 量測。請讀作「inflate 約慢 2%，依據
-`tgz --cat`」。zstd 在 swift_tar 內的收益遠小於
+約 2%；為了編碼端的收益接受這個交換。inflate 變慢的依據只有 `tgz --cat`——全 clang 在那裡五輪皆較慢
+（最佳值 −2.0%、中位數 −2.1%），是真的而非雜訊。`zip 解出` 的 −1.5% 撐不住這個結論：全 clang 有兩輪較快
+（13.479 對 13.546、13.575 對 13.689），中位數差距 −0.5%，而 MSVC 自身輪與輪之間就差 3.3%；且它會寫檔，
+不是 inflate 量測。zstd 在 swift_tar 內的收益遠小於
 `zstd -b`：壓縮在平行 chunk 上進行，讀檔、tar 封裝與協調稀釋了 codec 所佔的比例。Windows 上 ZIP 建立
 只有 19 MB/s 是單執行緒，屬另一件事。
 
@@ -662,5 +659,5 @@ swift_tar 端到端（`win_clang_deps.zsh`），相對全 MSVC 版：
 整套測試跑在 `095f642`；tag 只多了改版號與版本檔，因此沒有在 tag 上重跑。修正前，Windows 上
 `test_junction_extract` 有 9 項失敗、`test_no_links` 有 3 項。Windows 建置現在沒有連結器警告
 （0.1.3 為 22 個），但有 3 個 zstd 上游的 `-Wunused-function`，維持原樣。之後各節點都安裝了
-發布版（brew、scoop、WSL 的 `~/.local/bin`、VM 上 LinuxCS 的釘選），回報皆為
+發布版（brew、scoop、WSL 的 `~/.local/bin`、VM 上的釘選安裝），回報皆為
 `swift_tar 0.1.4 (v0.1.4 / 706c09bc)`。

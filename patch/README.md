@@ -279,7 +279,7 @@ libarchive on Linux) do not define `SWIFT_TAR_ZIP_PARALLEL` and compress on one 
 
 **只有 Windows 套用,而且只套這一份**:`build_libarchive-win.zsh` 以
 `apply_patches.zsh libarchive/0004-…` 指名套用,建置後在 trap 中還原,還原失敗則讓建置失敗。
-0001–0003 不進 Windows(使用者 2026-11-13 決定):0001 只作用於 Apple;0003 只在
+0001–0003 不進 Windows:0001 只作用於 Apple;0003 只在
 `SWIFT_TAR_ZIP_PARALLEL` 下被呼叫,Windows 不定義它;0002 會讓 ZIP 中不帶資料的 FIFO 項目
 維持 FIFO,而 Windows 建不了 FIFO,那種成員在 Windows 解壓時就會從「空檔案」改成「回報略過」。
 POSIX 建置照舊套用全部,0004 在那裡改的檔案不會被編譯。
@@ -292,6 +292,6 @@ Names the entry before libarchive's Windows disk reader fails with "Cannot stat"
 "Couldn't open" path already does, so the bridge can report the file under its UTF-8 name;
 libarchive formats the name with %ls through the "C" locale, and `한글.txt` and `😀.txt` both
 came out as `src/??.txt`. Windows applies this patch alone, naming it to `apply_patches.zsh`
-and reverting it in a trap; 0001-0003 stay off Windows, as the user decided on 2026-11-13 --
-0002 would turn a data-less FIFO member from an empty file into a skipped one there. POSIX
+and reverting it in a trap; 0001-0003 stay off Windows -- 0001 acts only on Apple, 0003 is
+called only under `SWIFT_TAR_ZIP_PARALLEL`, which Windows does not define, and 0002 would turn a data-less FIFO member from an empty file into a skipped one there. POSIX
 builds apply everything as before; the file 0004 touches is not compiled on them.

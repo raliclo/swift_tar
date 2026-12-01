@@ -63,20 +63,18 @@ Pass `--install` (or `-install`) to also copy it to `/opt/homebrew/bin/swift_tar
 **`release/swift_tar`** and `version-linux.txt`, and both honour `EXCLUDE_LZFSE=1`.
 
 - `./compile_tar-linux.zsh`, the default: glibc, with the Swift runtime linked
-  dynamically. It needs no Static Linux SDK. It is for building here (multissh's
-  glibc build uses it) and is never released.
+  dynamically. It needs no Static Linux SDK. It is for local builds and is never
+  released.
 - `./compile_tar-linux.zsh --musl` (or `-musl`): a fully static musl executable for the
   host's architecture, built by `./compile_tar-musl.zsh native`. It is the same kind
   as the `linux-<arch>-musl` release.
 
-Linux releases are musl only (decided 2026-11-04): a glibc build needs a glibc at
+Linux releases are musl only: a glibc build needs a glibc at
 least as new as its build machine's (2.38 for one built on Ubuntu 24.04), so it
 would not run on older systems, and glibc cannot be shipped beside it.
 `release.zsh` refuses a glibc build.
 
-From edf28c4 until later the same day (2026-11-04), musl was the only Linux
-build. glibc came back as the default because multissh's standard Linux build is
-glibc, and the swift_tar it ships is built the same way. Switching modes in one
+Switching modes in one
 checkout rebuilds the codec and libarchive build directories, whose cmake caches
 remember the other mode's compiler.
 
@@ -84,8 +82,7 @@ remember the other mode's compiler.
 
 It needs a Swift toolchain and the codec headers and shared libraries. Both are
 probed rather than assumed: it uses `/workspace/opt/swift` and
-`/workspace/sysroot` when they exist (the buildroot aarch64 appliance under
-`sos/linux_kernal_vm_interactive`), otherwise `swiftc` from `PATH` and `/usr`.
+`/workspace/sysroot` when they exist, otherwise `swiftc` from `PATH` and `/usr`.
 Override with `SWIFT_PREFIX` and `SYSROOT`.
 
 libarchive is always built statically from the `libarchive/` submodule with this
@@ -110,7 +107,7 @@ from the objects in between, then refuses a binary whose `.rodata` is writable.
 Verified on aarch64 Linux (buildroot, glibc, Swift 6.4.0) under QEMU: builds
 clean, records its RPATH, and reports its linked libraries in
 `version-linux.txt`. Verified again on x86_64 in the `swift:6.4.2-noble`
-container on 2026-11-04 with `EXCLUDE_LZFSE=1`: no warnings, and the binary
+container with `EXCLUDE_LZFSE=1`: no warnings, and the binary
 round-trips a `.tar.zst`, passes `--crypto-selftest` and refuses LZFSE.
 
 The build reuses `lzfse2/lzfse-cli.swift` as a library (its top-level
@@ -127,9 +124,9 @@ tells it from a `--musl` build and refuses it, and `glibc_min`, the newest
 It needs a Swift 6.4.x toolchain, the **matching** Static Linux SDK installed with
 `swift sdk install` (the SDK name is taken from `swiftc --version`, so 6.4.1
 needs `swift-6.4.1-RELEASE_static-linux`), and cmake. The toolchain is
-`/workspace/opt/swift/usr` when it exists (the buildroot guest), otherwise
+`/workspace/opt/swift/usr` when it exists, otherwise
 `swiftc` from `PATH`; override with `SWIFT_PREFIX`. The SDK is looked for in
-`$SWIFT_SDKS_PATH`, `/workspace/opt/swift-sdks` (the guest), `~/.swiftpm/swift-sdks`
+`$SWIFT_SDKS_PATH`, `/workspace/opt/swift-sdks`, `~/.swiftpm/swift-sdks`
 and `~/Library/org.swift.swiftpm/swift-sdks`, in that order; `SWIFT_STATIC_SDK`
 names one outright.
 
@@ -142,7 +139,7 @@ stripped), and left out with `-DEXCLUDE_LZFSE` when it is not or when
 `EXCLUDE_LZFSE=1`.
 
 The link uses the toolchain's `ld.lld`. Where it cannot start only because
-`libxml2.so.2` is missing (the buildroot guest), the script builds that library
+`libxml2.so.2` is missing, the script builds that library
 from the `libxml2/` submodule and puts it on the library path; swift_tar itself
 never links libxml2. Swift marks `.rodata` writable, so the objects and the SDK's
 archives have that flag removed before the link, and a binary with `.rodata` in a
@@ -152,7 +149,7 @@ binary goes to **`release/swift_tar`** and its provenance to `version-linux.txt`
 
 This is how the published `linux-<arch>-musl` archives are built:
 `.github/workflows/release.yml` runs `EXCLUDE_LZFSE=1 ./compile_tar-linux.zsh --musl`
-on an x86_64 and an aarch64 runner in the `swift:6.4.2-noble` container, with the
+on an x86_64 and an aarch64 runner in the `swift:6.4.3-noble` container, with the
 Static Linux SDK of that same Swift version.
 
 ### Public build without LZFSE
@@ -206,7 +203,7 @@ The stamp file is suffixed by platform — `version-mac.txt`, `version-win.txt`,
 `version-musl-<arch>.txt`, and `version-linux.txt` from a glibc development
 build — because it records which libraries *this* build linked
 against. With a single shared file, whichever platform built last would overwrite
-the other's provenance. None of them is committed (since 2026-12-01): every build
+the other's provenance. None of them is committed: every build
 rewrites them, so a committed copy only drifts from the source. A release's record is
 the `version.txt` that `release.zsh` puts in each archive, written by the CI build.
 
@@ -226,8 +223,8 @@ Releases are the public build (no LZFSE), one `.tar.zst` per platform on the
 [GitHub Releases](https://github.com/raliclo/swift_tar/releases) page, each with a
 `.sha256` beside it. From 0.2.0 there are six: `linux-{x86_64,aarch64}-musl` (fully
 static, needs nothing; Linux ships musl only), `macos-{x86_64,arm64}` and
-`windows-{x86_64,arm64}` (the Swift runtime DLLs ride along). The Linux name is
-multissh's. Until 0.1.5, `linux-<arch>` was the musl build.
+`windows-{x86_64,arm64}` (the Swift runtime DLLs ride along). Releases up to
+0.1.5 named the musl build `linux-<arch>`.
 `swift_tar --version` prints the version, the build id (`v0.2.0 / <commit>` for a
 binary built at the tag) and the provenance stamp.
 
@@ -261,7 +258,7 @@ zsh install.zsh 0.2.2 --prefix /opt/swift_tar
 ### Making a release
 
 `.github/workflows/release.yml` builds all six archives on GitHub's runners
-with this repository's own scripts (Linux in the `swift:6.4.2-noble` container,
+with this repository's own scripts (Linux in the `swift:6.4.3-noble` container,
 `--musl` with Swift's Static Linux SDK; macOS `compile_tar.zsh --no-lzfse`;
 Windows `build_zlib-win.zsh`, `build_zstd-win.zsh` and `compile_tar-win.zsh`),
 and packs each with `release.zsh`. `release.zsh` refuses a dirty tree, a binary
@@ -557,7 +554,7 @@ archive need not have been written by this tool:
 | `../../x`, `dir/../../x`, `..\..\x` | entry skipped: `skipping unsafe path '<name>'` |
 | `/etc/x`, `C:\Windows\x` | leading `/` and any drive letter dropped; written **inside** the destination |
 | a member whose path runs through a symlink an earlier entry created | entry skipped: `path passes through a symlink` |
-| a member whose path runs through a link **already on disk** under `-C` — on Windows a junction or LX symlink too, not only a symlink | entry skipped and counted, tar and ZIP alike; `--no-links` cannot help here, because the link was never in the archive (junctions fixed 2026-10-29, `test/test_junction_extract.zsh`) |
+| a member whose path runs through a link **already on disk** under `-C` — on Windows a junction or LX symlink too, not only a symlink | entry skipped and counted, tar and ZIP alike; `--no-links` cannot help here, because the link was never in the archive (`test/test_junction_extract.zsh`) |
 | a symlink member whose target points outside, e.g. `portal -> ../..` | **created as stored**, exit `0`; with `--no-links` it is not created: `skipping link 'portal' (symlink -> ../..)` |
 
 The third row is a separate attack from the first: an archive can carry a symlink
@@ -767,7 +764,7 @@ are not inspected. The list lives in `alreadyCompressedSuffixes` in `swift_tar.s
 
 | Group | Suffixes |
 |-------|----------|
-| Compressed streams and archives — the formats `extract()` in `~/.zshrc` recognises, plus a few relatives | `.zip` `.zipx` `.gz` `.tgz` `.bz2` `.tbz2` `.tbz` `.xz` `.txz` `.7z` `.rar` `.zst` `.tzst` `.lz4` `.lz4a` `.lz` `.tlz` `.lzma` `.z` (`.Z`) `.br` `.cab` |
+| Compressed streams and archives | `.zip` `.zipx` `.gz` `.tgz` `.bz2` `.tbz2` `.tbz` `.xz` `.txz` `.7z` `.rar` `.zst` `.tzst` `.lz4` `.lz4a` `.lz` `.tlz` `.lzma` `.z` (`.Z`) `.br` `.cab` |
 | LZFSE outputs of this project (the `.bvx3` and `.other3` names in the full build only: the public build carries none of the private engine's names) | `.lzfse` `.lzfse.apple`; full build also `.lzfse.bvx3` `.lzfse.bvx3.lazy2` `.lzfse.bvx3.optimal` `.lzfse.other3` `.lzfse.other3.optimal3` |
 | Packages and documents that are ZIP or compressed containers inside | `.jar` `.war` `.apk` `.aab` `.ipa` `.xip` `.whl` `.nupkg` `.epub` `.docx` `.xlsx` `.pptx` `.odt` `.ods` `.odp` `.dmg` `.pkg` |
 | Video — MPEG-4 and other high-ratio codecs (H.264, HEVC, VP9, AV1 in their usual containers) | `.mp4` `.m4v` `.mov` `.mkv` `.webm` `.avi` `.wmv` `.flv` `.mpg` `.mpeg` `.m2v` `.m2ts` `.mts` `.3gp` `.hevc` `.h264` `.h265` |
@@ -924,16 +921,6 @@ The one thing `-h` is allowed to fail at is dereferencing — not keeping the na
 the archive. `bsdtar` falls back the same way (macOS, `bsdtar 3.5.3`) but says
 nothing; GNU tar drops the entry and exits non-zero.
 
-**`-h` 跟不上的連結會存成連結，不會被丟掉。** 斷掉的連結，或目標 `stat` 不到的連結，會保留
-自己的項目與目標字串，並在執行時說明：
-
-```
-swift_tar: './mmm': --dereference cannot follow it, storing the link itself
-```
-
-`-h` 唯一被允許失敗的是「解參照」——不是「把名稱留在封存裡」。`bsdtar` 有同樣的後援
-（macOS、`bsdtar 3.5.3`）但不作聲；GNU tar 則丟掉該項目並以非零結束。
-
 **A cycle is the same case.** A link pointing back into a directory already on the
 current path is not expanded — that is what cycle detection is for — but the link
 entry is kept, for the same reason: the content behind the cycle is already in the
@@ -947,10 +934,6 @@ swift_tar -c -h   ./  ./d/  ./d/up -> ..     exit 0, "would loop here, storing t
 bsdtar    -c -h   ./  ./d/  ./d/up          exit 0, silent
 GNU tar   -c -h   2,200+ nested members     exit 2 — it does not detect this cycle at all
 ```
-
-**迴圈屬於同一種情形。** 指回「當前路徑上已走過的目錄」的連結不會被展開——迴圈偵測正是為此
-存在——但連結項目會保留，理由相同：迴圈背後的內容早已以其真實路徑存在封存裡，所以從頭到尾
-有風險的只有連結的名稱與目標。
 
 **Still dropped, deliberately, with a measured reason:**
 
@@ -968,18 +951,6 @@ GNU tar   -c -h   2,200+ nested members     exit 2 — it does not detect this c
   `swift_tar: ./mmm/: cannot read directory, contents left out: Permission denied`.
   bsdtar's archive holds the same entries and reports it too.
 
-**仍刻意丟掉者，皆有實測理由：**
-
-- **不經連結抵達、而識別碼已在堆疊上的目錄。** 於 Windows 以自我指涉的 junction 實測
-  （`mklink /J d\up <root>`，tag `0xa0000003`）：NT 穿得過去，故迴圈檢查丟掉的成員是
-  `./d/up/d`——一個真實目錄，不是連結。沒有東西可以取代它，而其內容早已存在 `./d/` 之下。
-- **裝置節點與 socket**（`skipping special file`）：前者重建需要 root，後者無法由封存有意義
-  地重建。GNU tar 與 bsdtar 也都略過這兩者。
-- **列不出內容的目錄，其內容。** 該目錄自身的項目會寫出，接著回報列目錄失敗並繼續走訪，
-  最後與 bsdtar 一樣以 1 結束：
-  `swift_tar: ./mmm/: cannot read directory, contents left out: Permission denied`。
-  bsdtar 的封存含有同樣的項目，而它也會回報。
-
 The cost is duplication: several links pointing at one directory each store its
 contents again, and a link out of the tree pulls that content into the archive.
 
@@ -993,15 +964,6 @@ link `dlink -> realdir` the archive holds `./ ./dlink/ ./dlink/f.txt ./realdir/
 reported and stored as the link itself, like any link `-h` cannot follow, and an LX
 link pointing back up its own path is caught as a cycle. See [bugs/bsdtar-bug.md](bugs/bsdtar-bug.md) for how the two
 reference implementations handle the same links — neither does so safely.
-
-**在 Windows 上這對 WSL／MSYS 連結同樣有效。** WSL 下的 `ln -s`
-留下的是 `IO_REPARSE_TAG_LX_SYMLINK` reparse point，而 **NT 完全不穿過這種連結**——`cmd`
-會把它列成 `<JUNCTION> name [...]`、目標為空，對它執行 `type` 得到「The file cannot be
-accessed by the system」。因此 `-h` 必須自行解析該連結、經由解析後的路徑讀取，同時仍把成員
-存在連結自己的名稱之下。對 LX 連結 `dlink -> realdir`，封存內含
-`./ ./dlink/ ./dlink/f.txt ./realdir/ ./realdir/f.txt`——與 GNU tar 存下的五個成員相同。真正斷掉的 LX 連結會被回報並存成連結本身，
-與其他 `-h` 跟不上的連結相同；指回自身路徑的 LX 連結會被判定為迴圈。兩個參照實作如何處理同一批連結，見
-[bugs/bsdtar-bug.md](bugs/bsdtar-bug.md)——兩者都不安全。
 
 ### Which way `-f` points
 
@@ -1020,14 +982,15 @@ and `--decrypt-only` in the table above but points the other way: those two read
 
 `--version` reports the local date and time at which the build **provenance**
 last changed, for example `swift_tar 20260712-143015`. The same value is stored
-as `swift_tar_version` in the packaged `version-<platform>.txt`, alongside the
+as `swift_tar_version` in the build's `version-<platform>.txt` (shipped in a release
+archive as `version.txt`), alongside the
 library versions and linkage that the stamp describes.
 
 **It is not a compile time, and it does not identify a binary.** Rebuilding
 after a source change leaves the stamp alone as long as the recorded libraries
 and linkage are unchanged, so two binaries built from different source can
-report the same version. Outside a git checkout — the QEMU guest is provisioned
-without `.git` on purpose — there is nothing to compare against and a fresh
+report the same version. Outside a git checkout there is nothing to compare
+against and a fresh
 stamp is minted on every build. If you need to know which binary you have, take
 its `sha256`.
 

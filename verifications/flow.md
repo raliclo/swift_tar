@@ -37,16 +37,16 @@ purpose is to be ignorant of the answer.
 |---|---|---|---|
 | macOS | `./build.zsh` | `verifications/tar_interop_matrix.zsh` | bsdtar (`/usr/bin/tar`), GNU tar (`gtar`, from `brew install gnu-tar`) |
 | Windows / MSYS | `./build.zsh` | same | bsdtar (`C:\Windows\System32\tar.exe`), GNU tar (MSYS `tar`) |
-| WSL | via multissh | same | GNU tar 1.35; **no bsdtar installed** |
-| Linux VM on macOS | `~/projWin/VM-test/run.sh` | **not a matrix platform — see below** | — |
+| WSL | remote shell from macOS | same | GNU tar 1.35; **no bsdtar installed** |
+| Linux VM on macOS | the VM's `run.sh` | **not a matrix platform — see below** | — |
 
 **WSL cell, run from macOS on 2026-09-05: PASS 6 / FAIL 0 / SKIP 0.**
-The run wrote 1036 bytes and 25 lines on the far side; the file was fetched with
-`multiscp` and its sha256 compared, matching end to end
+The run wrote 1036 bytes and 25 lines on the far side; the file was fetched back
+and its sha256 compared, matching end to end
 (`f25015e41be3afe6d43ff75284dec0cafcb43ae03918876cbab4c17dd66bc467`).
 
-macOS reaches WSL directly over `multissh`; there is no need to drive it from the
-Windows box. If a read on the far side fails with
+macOS reaches WSL directly over a remote shell; there is no need to drive it from
+the Windows box. If a read on the far side fails with
 `Input/output error (os error 5)` after the connection and shell came up, WSL's
 filesystem is wedged — not the transport, which would fail at connect.
 `wsl --shutdown` and a restart clear it.
@@ -58,14 +58,14 @@ file, report the size and digest **there**, fetch the file, and compare the
 digest **here**:
 
 ```zsh
-C=~/.multissh/harvest/wsl.conf          # 16889 is WSL; 16888 on the same address is Windows
-./release/multissh -F "$C" wslnode '
-  cd ~/proj/multissh/swift_tar || exit 9
+# wslnode: an ssh host entry for the WSL side (not the Windows host on the same address)
+ssh wslnode '
+  cd ~/swift_tar || exit 9
   zsh verifications/tar_interop_matrix.zsh > /tmp/wsl-matrix.txt 2>&1
   echo "MATRIX_RC=$?"
   echo "BYTES=$(wc -c < /tmp/wsl-matrix.txt)"
   echo "SHA=$(sha256sum /tmp/wsl-matrix.txt | cut -d" " -f1)"'
-./release/multiscp -F "$C" wslnode:/tmp/wsl-matrix.txt ./wsl-matrix.txt
+scp wslnode:/tmp/wsl-matrix.txt ./wsl-matrix.txt
 shasum -a 256 ./wsl-matrix.txt          # must equal the SHA printed above
 ```
 
@@ -79,10 +79,10 @@ WSL and Windows on one address, separated only by port, so reachability alone
 proves nothing — `uname -s` must say `Linux`.
 
 **WSL 那一格，2026-09-05 自 macOS 執行：PASS 6 / FAIL 0 / SKIP 0。** 該次在遠端
-寫出 1036 位元組、25 行，再以 `multiscp` 取回並比對 sha256，兩端完全相同
+寫出 1036 位元組、25 行，再取回並比對 sha256，兩端完全相同
 （`f25015e41be3afe6d43ff75284dec0cafcb43ae03918876cbab4c17dd66bc467`）。
 
-macOS 經由 `multissh` 直接搆得到 WSL，不需要改到那台 Windows 上驅動。若連線與 shell
+macOS 經由遠端 shell 直接搆得到 WSL，不需要改到那台 Windows 上驅動。若連線與 shell
 都已建立、之後讀取卻遇到 `Input/output error (os error 5)`，是 WSL 的檔案系統卡住了，
 不是傳輸層——傳輸層壞了會在連線階段就失敗。`wsl --shutdown` 後重啟即可排除。
 
@@ -122,21 +122,19 @@ macOS, Windows and WSL, where those tools are the ones users actually have.
 
 ### Running something in the VM / 在 VM 內執行東西
 
-`~/projWin/VM-test/run.sh 'command'` boots, runs one command, powers off. Three
+The VM's `run.sh 'command'` boots, runs one command, powers off. Three
 things about it are worth knowing before writing that command:
 
 **It boots into a root shell.** `run.sh` passes `init=/bin/sh` and does the
 setup inline: the three pseudo-filesystems, `/workspace` from `/dev/vdb`, and
-the Swift environment. That setup matches the first half of LinuxCS's
-`/init-server`. The second half of that file — building and starting
-`multisshd` — is deliberately not reproduced, and it also never spawns a
-console shell, so it cannot be reused as-is by a harness that
-works by typing a command at one.
+the Swift environment. The image's own `/init-server` is not used: it starts a
+server and never spawns a console shell, so it cannot be reused as-is by a
+harness that works by typing a command at one.
 
 Root is not a convenience here. Everything under `/workspace` is owned by
 `501:20`, the macOS build user: buildroot cannot fakeroot on macOS, so the
-chown, permissions-table and mknod steps are stripped from the generated script
-(LinuxCS's `fix_image_ownership.zsh` exists for exactly this). The guest's `dev`
+chown, permissions-table and mknod steps are stripped from the generated script.
+The guest's `dev`
 is uid 100, so as `dev` the workspace is readable and entirely unwritable, and
 sudo does not help — this rootfs grants `dev` one sudo command, `poweroff`.
 
@@ -144,31 +142,30 @@ sudo does not help — this rootfs grants `dev` one sudo command, `poweroff`.
 is gone by the next call. Build under `/workspace`, which persists — the point
 of doing so is that the next run can reuse the result instead of rebuilding.
 
-**A previous build is usually already there.** LinuxCS's convention puts the
+**A previous build is usually already there.** The image's convention puts the
 source at `/workspace/multissh/swift_tar` and the binary at its `release/`.
 Check that before building anything: it may be current enough for what you need,
 and the only way to know is to compare its `--version` against the change you
 are trying to verify.
 
-`~/projWin/VM-test/run.sh 'command'` 會開機、執行一道指令、關機。寫那道指令之前，
+VM 的 `run.sh 'command'` 會開機、執行一道指令、關機。寫那道指令之前，
 有三件事值得先知道：
 
 **它會開機進入 root shell。** `run.sh` 傳入 `init=/bin/sh`，並在行內完成環境設定：
-三個虛擬檔案系統、自 `/dev/vdb` 掛載 `/workspace`，以及 Swift 環境。這段設定與
-LinuxCS 的 `/init-server` 前半段相同。該檔的後半段（建置並啟動
-`multisshd`）刻意不予重現；而且它從不開啟主控台 shell，故無法被「靠輸入指令運作」的
-測試框架原樣沿用。
+三個虛擬檔案系統、自 `/dev/vdb` 掛載 `/workspace`，以及 Swift 環境。映像本身的
+`/init-server` 不予使用：它會啟動一個伺服器，且從不開啟主控台 shell，故無法被
+「靠輸入指令運作」的測試框架原樣沿用。
 
 此處的 root 並非圖方便。`/workspace` 底下所有檔案的擁有者是 `501:20`，即 macOS 的
 建置使用者：buildroot 在 macOS 上無法 fakeroot，chown、權限表與 mknod 三個步驟會從
-產生的腳本中被剝除（LinuxCS 的 `fix_image_ownership.zsh` 正是為此而存在）。guest 的
+產生的腳本中被剝除。guest 的
 `dev` 是 uid 100，故以 `dev` 身分該 workspace 讀得到、完全寫不了，而 sudo 也幫不上忙
 ——本 rootfs 只授予 `dev` 一道 sudo 指令，即 `poweroff`。
 
 **`/tmp` 是 tmpfs，且每次呼叫都是全新開機。** 建在那裡的東西下次呼叫就不見了。請建在
 會持久保存的 `/workspace`——這麼做的意義正在於下次可以重用結果而不必重建。
 
-**先前的建置多半已經在那裡。** LinuxCS 的慣例是原始碼放 `/workspace/multissh/swift_tar`、
+**先前的建置多半已經在那裡。** 映像的慣例是原始碼放 `/workspace/multissh/swift_tar`、
 執行檔放其 `release/`。動手建置前先看那裡：它可能已足夠新，而唯一的判斷方式是把它的
 `--version` 與你想驗證的那項改動相比。
 
@@ -249,12 +246,11 @@ every row.
 Linux 是 GNU tar，而 Windows 的 `tar.exe` 是 bsdtar、MSYS 的 `tar` 則是 GNU。
 以檔名為鍵會把每一列都標錯。
 
-Parallelism is real but bounded: background agents and background builds run
-concurrently, and independent tool calls in one message run concurrently. What
-cannot overlap is two lines of work editing the same tree.
+Parallelism is real but bounded: builds and test runs on different machines run
+concurrently. What cannot overlap is two lines of work editing the same tree.
 
-可平行的部分是真的，但有界線：背景 agent、背景建置、以及單一訊息內的獨立呼叫都能
-並發。無法重疊的是「兩條線編輯同一個工作樹」。
+可平行的部分是真的，但有界線：不同機器上的建置與測試可以並發。無法重疊的是
+「兩條線編輯同一個工作樹」。
 
 ### Phase 2 — consolidate the requirements before writing anything
 ### 階段二 — 動手之前，先彙整需求

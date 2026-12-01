@@ -257,7 +257,7 @@ Three things that change the answer:
 
 ## 這些數字如何量得？
 
-In the project's own VM, `~/projWin/VM-test/run.sh`, one boot per configuration,
+In the project's own VM (`run.sh`), one boot per configuration,
 160 MB corpus of incompressible data (20 copies of the same 8 MB random file, so
 the tar has real per-entry work without the codec finding cross-file
 redundancy). Times from `date +%s%N` inside the guest, so host-side boot cost is

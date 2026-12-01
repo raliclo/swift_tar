@@ -56,22 +56,20 @@ Linux 用 `compile_tar-linux.zsh`、Windows 用 `compile_tar-win.bat`——故�
 `EXCLUDE_LZFSE=1`。
 
 - `./compile_tar-linux.zsh`（預設）：glibc，動態連結 Swift runtime，不需要 Static Linux SDK。供在本機
-  建置之用（multissh 的 glibc 建置會用到），從不發布。
+  建置之用，從不發布。
 - `./compile_tar-linux.zsh --musl`（或 `-musl`）：以 `./compile_tar-musl.zsh native` 為本機架構建出
   完全靜態的 musl 執行檔，與 `linux-<arch>-musl` 正式版同一種。
 
-Linux 正式版只出 musl（2026-11-04 決定）：glibc 建置需要不比建置機器舊的 glibc（在 Ubuntu 24.04 上建的
+Linux 正式版只出 musl：glibc 建置需要不比建置機器舊的 glibc（在 Ubuntu 24.04 上建的
 是 2.38），在較舊的系統上跑不了，而 glibc 又不能附在旁邊。`release.zsh` 會拒絕 glibc 建置。
 
-從 edf28c4 到同一天稍晚（2026-11-04），musl 曾是唯一的 Linux 建置。glibc 恢復為預設，是因為 multissh
-的標準 Linux 建置是 glibc，它附帶的 swift_tar 也以同樣方式建置。在同一個 checkout 裡切換模式時，codec
+在同一個 checkout 裡切換模式時，codec
 與 libarchive 的建置目錄會重新建置，因為它們的 cmake 快取記著另一種模式的編譯器。
 
 #### glibc（預設）
 
 需要 Swift 工具鏈與各 codec 的 header 與共享函式庫。兩者皆以探測而非假設決定：存在時使用
-`/workspace/opt/swift` 與 `/workspace/sysroot`（即 `sos/linux_kernal_vm_interactive` 下的 buildroot
-aarch64 設備），否則改用 `PATH` 上的 `swiftc` 與 `/usr`。可用 `SWIFT_PREFIX` 與 `SYSROOT` 覆寫。
+`/workspace/opt/swift` 與 `/workspace/sysroot`，否則改用 `PATH` 上的 `swiftc` 與 `/usr`。可用 `SWIFT_PREFIX` 與 `SYSROOT` 覆寫。
 
 libarchive 一律由 `libarchive/` submodule 加上本樹的 patch 靜態建出，與 macOS 相同；缺 cmake
 或原始碼時腳本直接停止。與 macOS 版仍有兩點不同。只有在 cmake 與原始碼都在時，四個有
@@ -86,7 +84,7 @@ sysroot 的共享庫並明白說出來，而這種建置的內容不是 submodul
 `.rodata` 標成可寫，腳本在兩步之間把目的檔上的這個旗標拿掉，並拒絕 `.rodata` 可寫的執行檔。
 
 已於 QEMU 下的 aarch64 Linux（buildroot、glibc、Swift 6.4.0）驗證：建置無誤、正確記錄
-RPATH，並將所連結的函式庫寫入 `version-linux.txt`。2026-11-04 另於 `swift:6.4.2-noble` 容器的
+RPATH，並將所連結的函式庫寫入 `version-linux.txt`。另於 `swift:6.4.2-noble` 容器的
 x86_64 上以 `EXCLUDE_LZFSE=1` 再驗證：沒有警告，執行檔能完成 `.tar.zst` 往返、通過
 `--crypto-selftest` 並拒絕 LZFSE。
 
@@ -101,8 +99,8 @@ x86_64 上以 `EXCLUDE_LZFSE=1` 再驗證：沒有警告，執行檔能完成 `.
 
 需要 Swift 6.4.x 工具鏈、以 `swift sdk install` 安裝的**相符**Static Linux SDK（SDK 名稱取自
 `swiftc --version`，所以 6.4.1 需要 `swift-6.4.1-RELEASE_static-linux`），以及 cmake。工具鏈存在時用
-`/workspace/opt/swift/usr`（buildroot guest），否則用 `PATH` 上的 `swiftc`；可用 `SWIFT_PREFIX` 覆寫。
-SDK 依序在 `$SWIFT_SDKS_PATH`、`/workspace/opt/swift-sdks`（guest）、`~/.swiftpm/swift-sdks`、
+`/workspace/opt/swift/usr`，否則用 `PATH` 上的 `swiftc`；可用 `SWIFT_PREFIX` 覆寫。
+SDK 依序在 `$SWIFT_SDKS_PATH`、`/workspace/opt/swift-sdks`、`~/.swiftpm/swift-sdks`、
 `~/Library/org.swift.swiftpm/swift-sdks` 尋找；`SWIFT_STATIC_SDK` 可直接指定。
 
 libarchive 與四個有 submodule 的 codec（zlib、liblzma、liblz4、libzstd）都由本樹針對 SDK 的 musl
@@ -110,14 +108,14 @@ sysroot 靜態建出；bzip2 用 SDK 的靜態 libbz2。`LIBARCHIVE_STATIC=0` �
 已 checkout `lzfse2/` 時會編入 LZFSE 引擎（`lzfse2/lzfse-cli.swift` 剝除其 `runCLI()` 進入點後一起
 編譯）；未 checkout 或設定 `EXCLUDE_LZFSE=1` 時以 `-DEXCLUDE_LZFSE` 排除。
 
-連結使用工具鏈的 `ld.lld`。只因缺少 `libxml2.so.2` 而起不來時（buildroot guest），腳本從 `libxml2/`
+連結使用工具鏈的 `ld.lld`。只因缺少 `libxml2.so.2` 而起不來時，腳本從 `libxml2/`
 submodule 建出它並放進函式庫路徑；swift_tar 本身不連結 libxml2。Swift 會把 `.rodata` 標成可寫，所以
 連結前會拿掉目的檔與 SDK 封存檔上的這個旗標，並拒絕 `.rodata` 位於可寫區段、帶有 program
 interpreter 或 `NEEDED` 項目的執行檔。二進位輸出至 **`release/swift_tar`**，來源資訊寫入
 `version-linux.txt`（不 commit）。
 
 發布的 `linux-<arch>-musl` 封存就是這樣建出的：`.github/workflows/release.yml` 在 x86_64 與 aarch64 的
-runner 上，於 `swift:6.4.2-noble` 容器裡以同一版 Swift 的 Static Linux SDK 執行
+runner 上，於 `swift:6.4.3-noble` 容器裡以同一版 Swift 的 Static Linux SDK 執行
 `EXCLUDE_LZFSE=1 ./compile_tar-linux.zsh --musl`。
 
 ### 不含 LZFSE 的公開版
@@ -164,7 +162,7 @@ release 驗證。
 
 版本戳檔案依平台加後綴——`version-mac.txt`、`version-win.txt`、`version-musl-<arch>.txt`，
 以及由 glibc 開發建置產生的 `version-linux.txt`——因為它記錄的是*本次*建置實際連結到哪些函式庫。共用單一檔案時，
-最後建置的那個平台會覆寫掉另一個平台的 provenance。這些檔案都不入版控（自 2026-12-01 起）：每次建置都會
+最後建置的那個平台會覆寫掉另一個平台的 provenance。這些檔案都不入版控：每次建置都會
 改寫它們，提交的那份只會與原始碼脫節。正式版的紀錄是 `release.zsh` 放進每份封存的 `version.txt`，由 CI
 建置寫出。
 
@@ -184,8 +182,8 @@ CMake build tree 屬於開發產物，並非 runtime dependency，因此不放�
 正式版是公開版（不含 LZFSE），每個平台一份 `.tar.zst`，放在
 [GitHub Releases](https://github.com/raliclo/swift_tar/releases)，旁邊各附一個 `.sha256`。
 自 0.2.0 起共六份：`linux-{x86_64,aarch64}-musl`（完全靜態，什麼都不需要；Linux 只出 musl 版）、
-`macos-{x86_64,arm64}` 與 `windows-{x86_64,arm64}`（隨附 Swift runtime DLL）。Linux 的命名與 multissh
-相同。到 0.1.5 為止，`linux-<arch>` 是 musl 版。
+`macos-{x86_64,arm64}` 與 `windows-{x86_64,arm64}`（隨附 Swift runtime DLL）。0.1.5 以前的版本把
+musl 版命名為 `linux-<arch>`。
 `swift_tar --version` 會印出版本號、build id（在 tag 上建的執行檔是 `v0.2.0 / <commit>`）與來源戳記。
 
 自 0.2.0 起每份封存都帶有 GitHub 的建置來源證明（attestation），證明它是由本 repo 的 workflow
@@ -218,7 +216,7 @@ zsh install.zsh 0.2.2 --prefix /opt/swift_tar
 ### 發布正式版
 
 `.github/workflows/release.yml` 在 GitHub 的 runner 上以本 repo 自己的腳本建出全部六份封存（Linux 在
-`swift:6.4.2-noble` 容器，`--musl` 搭配 Swift Static Linux SDK；macOS `compile_tar.zsh --no-lzfse`；
+`swift:6.4.3-noble` 容器，`--musl` 搭配 Swift Static Linux SDK；macOS `compile_tar.zsh --no-lzfse`；
 Windows `build_zlib-win.zsh`、`build_zstd-win.zsh` 與 `compile_tar-win.zsh`），並各以 `release.zsh`
 打包。`release.zsh` 拒絕：工作區不乾淨、執行檔的 build id 不是這個 checkout 的、完整版、沒有 strip 的
 執行檔、以及已存在的封存；它會 strip 打包的副本（macOS 上並重新做 ad-hoc 簽章），再以解開、執行、完成
@@ -473,7 +471,7 @@ release/swift_tar -x -f from-linux.tar
 | `../../x`、`dir/../../x`、`..\..\x` | 略過該項目：`skipping unsafe path '<name>'` |
 | `/etc/x`、`C:\Windows\x` | 去除開頭的 `/` 與磁碟機代號，寫入目的地**之內** |
 | 路徑穿過「較早項目所建立之 symlink」的成員 | 略過該項目：`path passes through a symlink` |
-| 路徑穿過 `-C` 之下**已存在於磁碟上**之連結的成員——在 Windows 上也包括 junction 與 LX symlink，不只 symlink | 略過該項目並計數，tar 與 ZIP 皆然；`--no-links` 在此幫不上忙，因為該連結從未在封存裡（junction 於 2026-10-29 修正，`test/test_junction_extract.zsh`） |
+| 路徑穿過 `-C` 之下**已存在於磁碟上**之連結的成員——在 Windows 上也包括 junction 與 LX symlink，不只 symlink | 略過該項目並計數，tar 與 ZIP 皆然；`--no-links` 在此幫不上忙，因為該連結從未在封存裡（`test/test_junction_extract.zsh`） |
 | 目標指向外部的 symlink 成員，例如 `portal -> ../..` | **照封存內容建立**，以 `0` 結束；加 `--no-links` 則不建立：`skipping link 'portal' (symlink -> ../..)` |
 
 第三列是與第一列不同的攻擊：封存可攜帶一個 symlink `portal -> ../../..`，接著一個成員
@@ -657,7 +655,7 @@ libarchive 只在項目不帶任何資料時才保留為 FIFO；見 `patch/libar
 
 | 類別 | 後綴 |
 |------|------|
-| 壓縮串流與封存——`~/.zshrc` 的 `extract()` 所辨識的格式，再加上幾個同類格式 | `.zip` `.zipx` `.gz` `.tgz` `.bz2` `.tbz2` `.tbz` `.xz` `.txz` `.7z` `.rar` `.zst` `.tzst` `.lz4` `.lz4a` `.lz` `.tlz` `.lzma` `.z`（`.Z`）`.br` `.cab` |
+| 壓縮串流與封存 | `.zip` `.zipx` `.gz` `.tgz` `.bz2` `.tbz2` `.tbz` `.xz` `.txz` `.7z` `.rar` `.zst` `.tzst` `.lz4` `.lz4a` `.lz` `.tlz` `.lzma` `.z`（`.Z`）`.br` `.cab` |
 | 本專案的 LZFSE 輸出（`.bvx3` 與 `.other3` 系列只在完整版：公開版不帶任何私有引擎的名稱） | `.lzfse` `.lzfse.apple`；完整版另有 `.lzfse.bvx3` `.lzfse.bvx3.lazy2` `.lzfse.bvx3.optimal` `.lzfse.other3` `.lzfse.other3.optimal3` |
 | 內部為 ZIP 或壓縮容器的套件與文件 | `.jar` `.war` `.apk` `.aab` `.ipa` `.xip` `.whl` `.nupkg` `.epub` `.docx` `.xlsx` `.pptx` `.odt` `.ods` `.odp` `.dmg` `.pkg` |
 | 影片——MPEG-4 與其他高壓縮率格式（常見容器內的 H.264、HEVC、VP9、AV1） | `.mp4` `.m4v` `.mov` `.mkv` `.webm` `.avi` `.wmv` `.flv` `.mpg` `.mpeg` `.m2v` `.m2ts` `.mts` `.3gp` `.hevc` `.h264` `.h265` |
@@ -851,12 +849,12 @@ accessed by the system」。因此 `-h` 必須自行解析該連結、經由解�
 是**寫入** `-f`。
 
 `--version` 回報**來源資訊**（provenance）最後一次改變時的本機日期時間，例如
-`swift_tar 20260712-143015`。相同值會以 `swift_tar_version` 儲存在封裝的
-`version-<平台>.txt` 中，與該版本戳所描述的函式庫版本及連結方式並列。
+`swift_tar 20260712-143015`。相同值會以 `swift_tar_version` 儲存在該次建置的
+`version-<平台>.txt`（正式版封存中名為 `version.txt`）中，與該版本戳所描述的函式庫版本及連結方式並列。
 
 **它不是編譯時間，也無法辨識執行檔。** 只要記錄下來的函式庫與連結方式沒變，改過原始碼再
 建置也不會更動這個戳記，因此由不同原始碼建出的兩個執行檔可能回報同一個版本。不在 git
-checkout 內時——QEMU guest 是刻意不含 `.git` 佈建的——沒有可比對的對象，每次建置都會產生
+checkout 內時沒有可比對的對象，每次建置都會產生
 新的戳記。若需確認手上是哪一個執行檔，請取它的 `sha256`。
 
 ## 可重現的輸出

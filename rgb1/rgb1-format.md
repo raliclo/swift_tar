@@ -180,11 +180,10 @@ input than it appears to.
 1080p 影格，故整檔形式從較大的輸入所獲得的好處，不如表面看來那麼多。
 
 Note: `--rgb1-info -f -` and `--rgb1-raw -f -` are not implemented yet; the
-current info/raw commands require a file path. This is a follow-up item for
-streaming integration.
+current info/raw commands require a file path (see Follow-up below).
 
 注意：`--rgb1-info -f -` 與 `--rgb1-raw -f -` 尚未實作；目前 info/raw 命令需
-要檔案路徑。這是後續 streaming integration 的待辦。
+要檔案路徑（見下方「後續」）。
 
 ## Follow-up / 後續
 

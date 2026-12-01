@@ -3,8 +3,7 @@
 - **Traditional Chinese: [README.zh-TW.md](README.zh-TW.md)**
 
 Ad-hoc measurement scripts for swift_tar behavior that isn't covered by the
-main benchmark pipeline (`../../benchmark.zsh` / `../../benchmark2.zsh`). Results
-here are exploratory—read the "Status" line on each before trusting a
+main benchmark pipeline. Results here are exploratory—read the "Status" line on each before trusting a
 conclusion.
 
 ## Encryption throughput, RSS and size overhead
@@ -221,9 +220,9 @@ Windows build `swift_tar 20260718-171714` was verified with:
 ## tgz_inflight_rss.zsh
 
 **Question**: Does swift_tar's `-n` flag (in-flight chunk concurrency for
-chunk-parallel gzip) control TGZ encode/decode peak RSS? `zshrc.zsh`'s `getar()`
-never passes `-n`, so TGZ benchmark runs use the default `inflight = cores*2`
-(20 on the 10-core R45-Mac test machine).
+chunk-parallel gzip) control TGZ encode/decode peak RSS? Runs that do not pass
+`-n` use the default `inflight = cores*2` (20 on the 10-core macOS test
+machine).
 
 **Usage**:
 
@@ -233,7 +232,7 @@ swift_tar/verifications/tgz_inflight_rss.zsh <path-to-corpus>
 
 **Raw output**: [`tgz_inflight_rss_output.txt`](tgz_inflight_rss_output.txt)—
 always overwritten with the latest run's stdout. Sweeps use the real
-`claw-code` corpus (~1.3GB) on the R45-Mac test machine.
+`claw-code` corpus (~1.3GB) on the 10-core macOS test machine.
 
 ### What keeps memory bounded
 
@@ -253,7 +252,7 @@ to `-n`:
 
 ### macOS results summary
 
-> **Status**: verified on the R45-Mac machine only. See the Windows section for
+> **Status**: verified on the macOS test machine only. See the Windows section for
 > Windows-specific results.
 
 | Side | Peak RSS |
@@ -654,7 +653,7 @@ commit on three platforms before the tag was made:
 The aarch64 VM has no Swift toolchain, so it runs the release binary rather than
 the suite. The macOS and Linux builds had no warnings; the Windows build has the
 same 22 linker warnings as 0.1.2. Each node then installed the published archive
-(brew, scoop, `~/.local/bin` on WSL, LinuxCS's pin on the VM) and reported
+(brew, scoop, `~/.local/bin` on WSL, a pinned install on the VM) and reported
 `swift_tar 0.1.3 (v0.1.3 / 6b96dc37)`.
 
 ## Windows: C dependencies built with clang instead of MSVC
@@ -708,13 +707,12 @@ swift_tar end to end (`win_clang_deps.zsh`), relative to the all-MSVC build:
 | zip extract (writes files) | 106.4 MB/s | +0.5% | **−1.5%** |
 
 All three builds write byte-identical `.tgz`, `.tzst` and `.zip`. zlib's deflate gains about
-10% under clang and its inflate loses 1.5--2%, slower in every one of the five rounds, so that
-is real rather than noise; the trade was taken for the encode gain.
-CORRECTED 2026-10-31: only `tgz --cat` supports that sentence -- all clang was slower in all five
-rounds there (best-of −2.0%, median −2.1%). The −1.5% is `zip extract`, which does not: all clang
-was faster in two rounds (13.479 vs 13.546, 13.575 vs 13.689), the median gap is −0.5% against a
-3.3% round-to-round spread for MSVC alone, and it writes files, so it is not an inflate
-measurement. Read it as "inflate about 2% slower, from `tgz --cat`". zstd gains far less inside
+10% under clang and its inflate loses about 2%; the trade was taken for the encode gain. The
+inflate loss rests on `tgz --cat` alone -- all clang was slower in all five rounds there
+(best-of −2.0%, median −2.1%), so it is real rather than noise. The −1.5% for `zip extract`
+does not support it: all clang was faster in two rounds (13.479 vs 13.546, 13.575 vs 13.689),
+the median gap is −0.5% against a 3.3% round-to-round spread for MSVC alone, and it writes
+files, so it is not an inflate measurement. zstd gains far less inside
 swift_tar than in `zstd -b`: compression runs on parallel chunks, and reading, tar framing and
 coordination dilute the codec's share. ZIP create at 19 MB/s is single-threaded on Windows, a
 separate matter.
@@ -753,5 +751,5 @@ The suite ran at `095f642`; the tag adds only the VERSION bump and the version f
 was not rerun there. Before the fix, `test_junction_extract` failed 9 checks and
 `test_no_links` 3 on Windows. The Windows build has no linker warnings now (22 in 0.1.3) but
 3 upstream zstd `-Wunused-function` warnings, left as they are. Each node installed the
-published archive (brew, scoop, `~/.local/bin` on WSL, LinuxCS's pin on the VM) and reported
+published archive (brew, scoop, `~/.local/bin` on WSL, a pinned install on the VM) and reported
 `swift_tar 0.1.4 (v0.1.4 / 706c09bc)`.

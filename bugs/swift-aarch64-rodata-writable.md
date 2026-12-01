@@ -1,10 +1,9 @@
 # Swift 在 aarch64 Linux 上把 `.rodata` 標成可寫 / Swift marks `.rodata` writable on aarch64 Linux
 
-**狀態**：未向 Swift 回報（2026-10-13，使用者決定先留作文件）。本樹在建置時繞過，見下方〈本樹的
-處理〉。這份文件是給之後要回報、或要判斷「這個繞過還需不需要」的人看的。
+**狀態**：尚未向 Swift 回報。本樹在建置時繞過，見下方〈本樹的處理〉。這份文件是給之後要回報、
+或要判斷「這個繞過還需不需要」的人看的。
 
-Not reported to Swift; kept here by the user's decision on 2026-10-13. This tree works
-around it at build time. The page is for whoever reports it later, or needs to decide
+Not yet reported to Swift. This tree works around it at build time. The page is for whoever reports it later, or needs to decide
 whether the workaround is still required.
 
 ---
@@ -96,12 +95,11 @@ llvm-objcopy --set-section-flags .rodata=alloc,readonly,data file.o
 連結後檢查輸出的 `.rodata`；若仍可寫，建置失敗。找不到 `llvm-objcopy` 或 `objcopy` 時印出 NOTICE，
 該次建置的 `.rodata` 維持可寫。
 
-**這是在改寫編譯器的輸出**，是與使用者討論後的決定（2026-10-13），不是自行加上的。若 runtime 真的
-會寫那些 descriptor，後果是 SIGSEGV，不是靜默出錯。
+**這是在改寫編譯器的輸出。** 若 runtime 真的會寫那些 descriptor，後果是 SIGSEGV，不是靜默出錯。
 
 The build compiles and links in two steps and removes the flag from each Swift object in
-between, then refuses a binary whose `.rodata` is writable. This rewrites compiler output
-and was decided with the user. If the runtime does write there, the result is a fault,
+between, then refuses a binary whose `.rodata` is writable. This rewrites compiler
+output. If the runtime does write there, the result is a fault,
 not silent corruption.
 
 ## 上游修好了要怎麼知道 / How to tell when upstream has fixed it

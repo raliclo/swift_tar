@@ -1,11 +1,11 @@
 # libarchive: two findings outside swift_tar's fixes
 
-**Two libarchive behaviours turned up while the 2026-10-31 review fixes were verified on
+**Two libarchive behaviours turned up while swift_tar's ZIP path was being verified on
 Windows. Neither is a swift_tar bug, and swift_tar does not work around either.** They are
 written down so the next person who sees a ZIP dated 2096, or a Windows message naming no
 file, does not take it for a swift_tar regression.
 
-**2026-10-31 審查修正在 Windows 上驗證時，發現兩個 libarchive 的行為。兩者都不是 swift_tar
+**在 Windows 上驗證 swift_tar 的 ZIP 路徑時，發現兩個 libarchive 的行為。兩者都不是 swift_tar
 的錯誤，swift_tar 也沒有替它們繞路。** 記下來，是為了讓下一個看到「日期是 2096 年的 ZIP」或
 「Windows 訊息沒有指名檔案」的人，不會把它當成 swift_tar 的回歸。
 
@@ -48,9 +48,9 @@ ZIP 項目把時間存兩次：
 
 2096-07-21 正是 1960 年那個值被當成無號數讀的結果：−301233600 + 2³² = 3993733696。
 
-- Reported by Swift_tar-W11 on Windows, 2026-10-31, "on all platforms".
-- Reproduced on macOS 27.2 the same day, Swift_tar-M4, with `swift_tar 0.1.4
-  (v0.1.4-27-g8c9100ca)`, `bsdtar 3.5.3 - libarchive 3.7.4`, `UnZip 6.00 of 20 April 2009`:
+- Observed on Windows 11, 2026-10-31.
+- Reproduced on macOS 27.2 with `swift_tar 0.1.4 (v0.1.4-27-g8c9100ca)`,
+  `bsdtar 3.5.3 - libarchive 3.7.4`, `UnZip 6.00 of 20 April 2009`:
 
 ```zsh
 mkdir -p src && print x > src/old.txt && touch -d 1960-06-15T12:00:00 src/old.txt
@@ -80,11 +80,11 @@ swift_tar -xf z.zip -C out                     # out/old.txt: 1960-06-15 12:00:0
 
 **On Windows, libarchive's directory reader builds this message after it has already removed
 the path it is about.** The name in the message is empty or garbage, even for an ASCII name.
-Measured 2026-10-31 by Swift_tar-W11: stray environment strings appeared where the name
+Measured 2026-10-31 on Windows 11: stray environment strings appeared where the name
 should be.
 
 **在 Windows 上，libarchive 的目錄讀取器在組這則訊息時，已經把它要講的那個路徑移除了。** 訊息
-裡的名稱是空的或是亂碼，連 ASCII 名稱也一樣。Swift_tar-W11 於 2026-10-31 實測：名稱的位置
+裡的名稱是空的或是亂碼，連 ASCII 名稱也一樣。2026-10-31 於 Windows 11 實測：名稱的位置
 出現了環境變數字串的殘渣。
 
 Where / 位置：`libarchive/libarchive/archive_read_disk_windows.c`, in the tree walk's

@@ -66,6 +66,11 @@ jobs:
         shell: msys2 {0}
         run: |
           export PATH="$PATH:/c/Program Files/LLVM/bin"
+          # Without it MSYS `ln -s` copies the target, so the tests that need a real symlink (-h/--dereference) skip
+          # (run 46752823149). nativestrict fails loudly instead of falling back to a copy.
+          # 沒有它，MSYS 的 `ln -s` 會複製目標，需要真正 symlink 的測試（-h/--dereference）因此略過（run 46752823149）。
+          # nativestrict 在建不出 symlink 時直接失敗，不會退回成複製。
+          export MSYS=winsymlinks:nativestrict
           mkdir -p test-logs
           zsh <<'ZSH'
           set -uo pipefail

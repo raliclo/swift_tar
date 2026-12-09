@@ -139,13 +139,37 @@ jobs:
           swift-version: swift-${{ env.SWIFT_VERSION }}-release
           swift-build: ${{ env.SWIFT_VERSION }}-RELEASE
 
-      - name: zsh (Windows) / zsh（Windows）
+      # Packages are installed in the next step, not through `install:` here, which runs before any
+      # later step could repair the keyring. See "MSYS2 keyring" below.
+      # 套件在下一步安裝，而不是透過這裡的 `install:`，因為它在任何後續步驟能修好金鑰環之前就執行了。
+      # 見下方「MSYS2 金鑰環」。
+      - name: MSYS2 (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
           msystem: MSYS
           path-type: inherit
-          install: zsh zstd
+
+      # On windows-11-arm, MSYS2's first-run `pacman-key --populate` stopped right after "Appending
+      # keys from msys2.gpg": the keys were imported but never signed or trusted, and with no error
+      # shown, so pacman refused every database as "unknown trust" (run 48319669777, attempt 1).
+      # windows-2025 ran the same installer and cache and completed those steps. The arm runner runs
+      # x64 MSYS2 under emulation, which may be why; not reproduced. Redo the trust steps here, so a
+      # failure stops the job at this step instead of at the package install.
+      # windows-11-arm 上，MSYS2 首次啟動時的 `pacman-key --populate` 在「Appending keys from msys2.gpg」
+      # 之後就停了：金鑰已匯入，卻沒有本機簽署也沒有設定信任，且沒有任何錯誤訊息，於是 pacman 以
+      # 「unknown trust」拒絕所有資料庫（run 48319669777 第 1 次）。windows-2025 用同一個安裝檔與快取，
+      # 那幾步都完成了。arm runner 以模擬方式執行 x64 的 MSYS2，或許是原因；未重現。在這裡重做信任
+      # 設定，失敗就讓 job 停在這一步，而不是停在套件安裝。
+      - name: MSYS2 keyring, zsh (Windows) / MSYS2 金鑰環、zsh（Windows）
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -e
+          pacman-key --init
+          pacman-key --populate msys2
+          pacman -Sy --noconfirm
+          pacman -S --noconfirm --needed zsh zstd
 
       # LF on Windows too: a CRLF checkout breaks every zsh script.
       # --system, not --global: the build runs in the msys2 shell, whose HOME is not the Windows
@@ -308,13 +332,24 @@ jobs:
       # llvm-objdump comes from the runner's C:\Program Files\LLVM\bin, which holds no Swift.
       # verify_release-win.zsh 用到的 zsh 與工具，PATH 上不放其他東西（path-type minimal）。llvm-objdump
       # 取自 runner 的 C:\Program Files\LLVM\bin，那裡沒有 Swift。
-      - name: zsh (Windows) / zsh（Windows）
+      - name: MSYS2 (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
           msystem: MSYS
           path-type: minimal
-          install: zsh zstd tar diffutils gawk
+
+      # The same keyring repair as in the build job, for the same reason (run 48319669777).
+      # 與建置 job 相同的金鑰環修復，理由相同（run 48319669777）。
+      - name: MSYS2 keyring, zsh (Windows) / MSYS2 金鑰環、zsh（Windows）
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -e
+          pacman-key --init
+          pacman-key --populate msys2
+          pacman -Sy --noconfirm
+          pacman -S --noconfirm --needed zsh zstd tar diffutils gawk
 
       - uses: actions/checkout@v5
         with:

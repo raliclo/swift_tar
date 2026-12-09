@@ -447,6 +447,28 @@ check "win_dlls: a failing objdump makes it fail" "$rc" 1
 rc=0; swift_tar_ships_msvc_runtime "$W/rt/Foundation.dll" "$W/rt/swiftCore.dll" "$W/rt/msvcp140.dll" || rc=$?; check "win_dlls: an MSVC DLL that comes last still counts" "$rc" 0
 rc=0; swift_tar_ships_msvc_runtime "$W/rt/Foundation.dll" "$W/rt/VCRUNTIME140.DLL" || rc=$?; check "win_dlls: an upper-case MSVC name counts" "$rc" 0
 rc=0; swift_tar_ships_msvc_runtime "$W/rt/Foundation.dll" "$W/rt/swiftCore.dll" || rc=$?; check "win_dlls: no MSVC DLL, no notice" "$rc" 1
+# swift_tar_win_unshipped, what verify_release-win.zsh asks of an extracted archive: every import is
+# shipped, an API set, or in System32 -- and a Visual C++ runtime DLL counts only when shipped.
+# Each verdict has a case on either side.
+# swift_tar_win_unshipped，即 verify_release-win.zsh 對解開後封存的要求：每個 import 都有隨附、是 API
+# set、或在 System32——Visual C++ runtime DLL 只有隨附才算數。每種判定兩邊各有一個案例。
+U=$W/unshipped
+mkdir -p "$U/pkg" "$U/sys"
+for d in KERNEL32.dll ucrtbase.dll vcruntime140.dll; do : > "$U/sys/$d"; done
+: > "$U/pkg/swift_tar.exe"; : > "$U/pkg/swiftCore.dll"; : > "$U/pkg/MSVCP140.dll"
+print -l KERNEL32.dll swiftCore.dll msvcp140.dll api-ms-win-crt-runtime-l1-1-0.dll > "$U/pkg/swift_tar.exe.imports"
+print -l ucrtbase.dll KERNEL32.DLL > "$U/pkg/swiftCore.dll.imports"
+rc=0; swift_tar_win_unshipped "$W/objdump" "$U/pkg" "$U/sys" > "$TMP/wu.out" 2>&1 || rc=$?
+check "win_unshipped: shipped, API set and System32 imports pass" "$rc:$(<$TMP/wu.out)" "0:"
+print -l VCRUNTIME140.dll >> "$U/pkg/swiftCore.dll.imports"
+rc=0; swift_tar_win_unshipped "$W/objdump" "$U/pkg" "$U/sys" > "$TMP/wu.out" 2>&1 || rc=$?
+check "win_unshipped: a Visual C++ DLL found only in System32 fails" "$rc:$(grep -c 'VCRUNTIME140.dll: Visual C++' $TMP/wu.out)" "1:1"
+: > "$U/pkg/vcruntime140.dll"
+print -l Foundation.dll >> "$U/pkg/swift_tar.exe.imports"
+rc=0; swift_tar_win_unshipped "$W/objdump" "$U/pkg" "$U/sys" > "$TMP/wu.out" 2>&1 || rc=$?
+check "win_unshipped: an import neither shipped nor in System32 fails" "$rc:$(grep -c 'Foundation.dll: neither shipped' $TMP/wu.out)" "1:1"
+rc=0; swift_tar_win_unshipped "$W/objdump-fails" "$U/pkg" "$U/sys" > "$TMP/wu.out" 2>&1 || rc=$?
+check "win_unshipped: a failing objdump makes it fail" "$rc" 2
 # The runtime that ships is the one recorded at build time, not the newest installed: with 6.4.0
 # recorded and 6.5.0 beside it, release.zsh used to take 6.5.0 (2026-10-30 review, item 5).
 # 出貨的 runtime 是建置時記下的那份，而非已安裝的最新版：記錄為 6.4.0、旁邊有 6.5.0 時，release.zsh

@@ -10,8 +10,10 @@
 # （使用者 2026-11-04 決定）：glibc 建置需要不比建置機器舊的 glibc。Linux 的命名與 multissh 相同。
 #
 # The verify job then runs each Linux archive on its own in a plain ubuntu image with no Swift,
-# through verify_release.zsh.
-# verify job 接著把每份 Linux 封存單獨放進沒有 Swift 的一般 ubuntu 映像，以 verify_release.zsh 執行。
+# through verify_release.zsh, and each Windows archive on a fresh Windows runner on which Swift was
+# never installed, through verify_release-win.zsh.
+# verify job 接著把每份 Linux 封存單獨放進沒有 Swift 的一般 ubuntu 映像，以 verify_release.zsh 執行；
+# 每份 Windows 封存則放到從未安裝 Swift 的全新 Windows runner 上，以 verify_release-win.zsh 執行。
 #
 # Each job builds with this repository's own scripts and packs with release.zsh, which runs
 # the extracted binary, round-trips a .tar.gz and checks LZFSE is refused before it writes the
@@ -241,21 +243,31 @@ jobs:
           if-no-files-found: error
 
   # Each Linux archive alone, in ubuntu:24.04 with no Swift installed: the static build must run
-  # on nothing at all.
-  # 每份 Linux 封存單獨放進沒有安裝 Swift 的 ubuntu:24.04：靜態版必須什麼都不靠就能執行。
+  # on nothing at all. Each Windows archive alone, on a fresh runner of its architecture where no
+  # Swift was ever installed: release.zsh already ran the exe on the build runner with PATH cut down
+  # to the Windows directories, but Swift was installed there, so a DLL missing from the archive
+  # could still have been found, and that runner's System32 carries the Visual C++ runtime that a
+  # clean Windows does not.
+  # 每份 Linux 封存單獨放進沒有安裝 Swift 的 ubuntu:24.04：靜態版必須什麼都不靠就能執行。每份 Windows
+  # 封存單獨放到同架構、從未安裝 Swift 的全新 runner 上：release.zsh 已在建置 runner 上以只含 Windows
+  # 目錄的 PATH 執行過 exe，但那台裝了 Swift，封存少帶的 DLL 仍可能被找到；而且那台 runner 的 System32
+  # 帶有乾淨的 Windows 所沒有的 Visual C++ runtime。
   verify:
     name: verify ${{ matrix.platform }}
     needs: build
     runs-on: ${{ matrix.runner }}
-    container: "ubuntu:24.04"
+    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: linux-x86_64-musl,   runner: ubuntu-24.04 }
-          - { platform: linux-aarch64-musl,  runner: ubuntu-24.04-arm }
+          - { platform: linux-x86_64-musl,   runner: ubuntu-24.04,     container: "ubuntu:24.04" }
+          - { platform: linux-aarch64-musl,  runner: ubuntu-24.04-arm, container: "ubuntu:24.04" }
+          - { platform: windows-x86_64,      runner: windows-2025 }
+          - { platform: windows-arm64,       runner: windows-11-arm }
     steps:
       - name: Tools / 工具
+        if: runner.os == 'Linux'
         run: |
           apt-get update -q
           # tar is GNU tar, which -test compares with; it cannot do ZIP, so -test falls back to
@@ -265,9 +277,51 @@ jobs:
           apt-get install -y -q --no-install-recommends zsh zstd binutils tar gzip bzip2 xz-utils lz4 zip unzip
           if ls -d /usr/lib/swift /usr/share/swift 2>/dev/null; then echo "a Swift is installed here / 這裡裝了 Swift"; exit 1; fi
 
+      # No Swift on the Windows runner: no swift or swiftc command, none of the places the Swift
+      # installer uses, and no swiftCore.dll on PATH or in the Windows directories. Asked before
+      # MSYS2 is set up, so it is the runner image itself that is checked.
+      # Windows runner 上沒有 Swift：沒有 swift 或 swiftc 指令、Swift 安裝程式會用的位置都不存在、PATH
+      # 與 Windows 目錄裡都沒有 swiftCore.dll。在設定 MSYS2 之前檢查，所以檢查的是 runner 映像本身。
+      - name: No Swift here (Windows) / 這裡沒有 Swift（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $found = @()
+          foreach ($c in 'swift', 'swiftc') {
+            if (Get-Command $c -ErrorAction SilentlyContinue) { $found += "command $c" }
+          }
+          foreach ($d in "$env:LOCALAPPDATA\Programs\Swift", "$env:ProgramFiles\Swift", 'C:\Library\Developer') {
+            if (Test-Path $d) { $found += $d }
+          }
+          $dirs = @($env:Path -split ';' | Where-Object { $_ }) + @("$env:SystemRoot\System32", $env:SystemRoot)
+          foreach ($d in $dirs) {
+            $f = Join-Path $d 'swiftCore.dll'
+            if (Test-Path -LiteralPath $f) { $found += $f }
+          }
+          if ($found.Count -gt 0) {
+            $found | ForEach-Object { "Swift found: $_ / 找到 Swift：$_" }
+            exit 1
+          }
+          "no Swift on this runner / 這台 runner 沒有 Swift"
+
+      # zsh and the tools verify_release-win.zsh uses, and nothing else on PATH (path-type minimal).
+      # llvm-objdump comes from the runner's C:\Program Files\LLVM\bin, which holds no Swift.
+      # verify_release-win.zsh 用到的 zsh 與工具，PATH 上不放其他東西（path-type minimal）。llvm-objdump
+      # 取自 runner 的 C:\Program Files\LLVM\bin，那裡沒有 Swift。
+      - name: zsh (Windows) / zsh（Windows）
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          path-type: minimal
+          install: zsh zstd tar diffutils gawk
+
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: verify_release.zsh
+          sparse-checkout: |
+            verify_release.zsh
+            verify_release-win.zsh
+            win_dlls.zsh
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v7
@@ -276,5 +330,12 @@ jobs:
           path: dist
 
       - name: verify_release.zsh
+        if: runner.os == 'Linux'
         run: |
           for a in dist/swift_tar-*-${{ matrix.platform }}.tar.zst; do zsh ./verify_release.zsh "$a"; done
+
+      - name: verify_release-win.zsh
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          for a in dist/swift_tar-*-${{ matrix.platform }}.tar.zst; do zsh ./verify_release-win.zsh "$a"; done

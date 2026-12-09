@@ -221,7 +221,10 @@ Windows `build_zlib-win.zsh`、`build_zstd-win.zsh` 與 `compile_tar-win.zsh`）
 打包。`release.zsh` 拒絕：工作區不乾淨、執行檔的 build id 不是這個 checkout 的、完整版、沒有 strip 的
 執行檔、以及已存在的封存；它會 strip 打包的副本（macOS 上並重新做 ad-hoc 簽章），再以解開、執行、完成
 一次 `.tar.gz` 往返、確認 LZFSE 被拒絕來驗證；Linux 的 glibc 建置會被拒絕。每份 Linux 封存接著在沒有
-安裝 Swift 的一般 `ubuntu:24.04` 映像裡，由 `verify_release.zsh` 再執行一次。
+安裝 Swift 的一般 `ubuntu:24.04` 映像裡，由 `verify_release.zsh` 再執行一次。每份 Windows 封存則在
+同架構、沒有 Swift 的全新 Windows runner 上，由 `verify_release-win.zsh` 只留 Windows 目錄在 `PATH`
+上再執行一次；exe 或其 DLL 匯入了既未隨附、也不屬於 Windows 本身的 DLL 時，它會拒絕該封存，而
+Visual C++ runtime 不算 Windows 本身的一部分。
 
 1. 把 `VERSION` 改成新版本號，並寫好 `release-notes/<VERSION>.md`，說明與上一版的差異（沒有它就拒絕發布）；commit 並推到 `master`。
 2. 手動執行 workflow（Actions › Release › Run workflow），只建置與打包、不發布，直到每個 job 都通過。
@@ -960,6 +963,7 @@ build_id.zsh        供 source：決定 --version 所印 build id 的唯一來�
 compile_tar-musl.zsh  靜態的 Linux 正式版（musl）：在 Mac 上交叉建置 → release/linux-<arch>/swift_tar，或在 Linux 上原生建置（compile_tar-linux.zsh --musl）→ release/swift_tar
 release.zsh         把這個平台的公開版打包成 dist/ 裡的 .tar.zst
 verify_release.zsh  在同架構的 Linux 機器上執行一份 linux-<arch>-musl 封存
+verify_release-win.zsh  在沒有 Swift 的 Windows 機器上以 MSYS2 執行一份 windows-<arch> 封存
 publish.zsh         打 tag、取 CI 的六份封存、以你的身分建立 release、改寫 brew 與 scoop 的檔案
 publish_rewrite.zsh 供 source：publish.zsh 改寫套件檔的部分
 release-notes/<X.Y.Z>.md  每個正式版的 release notes，publish.zsh 用它

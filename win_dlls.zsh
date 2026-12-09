@@ -77,3 +77,46 @@ swift_tar_ships_msvc_runtime() {
   done
   return 1
 }
+
+# swift_tar_win_unshipped <objdump> <dir> <system dir>
+#   For an extracted Windows archive: read the PE imports of every .exe and .dll in <dir> and print
+#   one line for each import a machine without Swift or the Visual C++ redistributable could not
+#   load, then return 1; return 0 when there is none, and 2 when objdump fails. An import is fine
+#   when <dir> holds it (the archive ships it), when it is an api-ms-*/ext-ms-* API set (part of
+#   Windows), or when <system dir> holds it -- except a Visual C++ runtime DLL, which the CI
+#   runner's System32 has and a clean Windows does not, so finding it there proves nothing.
+#   Names are compared without regard to case.
+# swift_tar_win_unshipped <objdump> <目錄> <系統目錄>
+#   給解開後的 Windows 封存用：讀 <目錄> 中每個 .exe 與 .dll 的 PE import，凡是在沒有 Swift、也沒有
+#   Visual C++ 可轉散發套件的機器上載入不了的 import，各印一行，並回傳 1；一個都沒有時回傳 0，objdump
+#   失敗回傳 2。以下情形的 import 沒問題：<目錄> 裡有（封存有帶）、是 api-ms-*/ext-ms-* API set（屬於
+#   Windows 本身）、或 <系統目錄> 裡有——Visual C++ runtime DLL 除外：CI runner 的 System32 有它，乾淨的
+#   Windows 沒有，所以在那裡找到它什麼也證明不了。名稱比對不分大小寫。
+swift_tar_win_unshipped() {
+  emulate -L zsh
+  setopt extended_glob no_unset
+  local objdump=$1 dir=$2 sys=$3 f dll key dump bad=0
+  local -A shipped=() system=() seen=()
+  for f in "$dir"/(#i)*.(dll|exe)(N.); do shipped[${f:t:l}]=$f; done
+  for f in "$sys"/(#i)*.dll(N.); do system[${f:t:l}]=1; done
+  for f in "${(@v)shipped}"; do
+    if ! dump=$("$objdump" -p "$f"); then
+      print -ru2 -- "swift_tar_win_unshipped: $objdump -p $f failed / 執行失敗"
+      return 2
+    fi
+    for dll in ${(f)"$(print -r -- "$dump" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | tr -d '\r')"}; do
+      key=${dll:l}
+      [[ -z ${seen[$key]-} ]] || continue
+      seen[$key]=1
+      [[ -n ${shipped[$key]-} || $key == (api|ext)-ms-* ]] && continue
+      if [[ $key == (vcruntime|msvcp|concrt|vccorlib|vcomp|msvcr|ucrtbased)*.dll ]]; then
+        print -r -- "$dll: Visual C++ runtime, not shipped (${f:t} imports it) / Visual C++ runtime，未隨附（${f:t} 匯入它）"
+        bad=1
+      elif [[ -z ${system[$key]-} ]]; then
+        print -r -- "$dll: neither shipped nor in ${sys} (${f:t} imports it) / 既未隨附也不在 ${sys}（${f:t} 匯入它）"
+        bad=1
+      fi
+    done
+  done
+  return $bad
+}

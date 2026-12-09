@@ -267,7 +267,11 @@ an existing archive; it strips the packaged copy (and signs it again ad hoc on
 macOS), then verifies by extracting, running, round-tripping a `.tar.gz` and
 checking LZFSE is refused; it refuses a glibc Linux build. Every Linux archive is
 then run again by `verify_release.zsh` in a plain `ubuntu:24.04` image with no
-Swift installed.
+Swift installed. Every Windows archive is run again by `verify_release-win.zsh` on a
+fresh Windows runner of its architecture that has no Swift, with only the Windows
+directories on `PATH`; it also refuses an archive whose exe or DLLs import a DLL that
+is neither shipped nor part of Windows, counting the Visual C++ runtime as not part
+of Windows.
 
 1. Set `VERSION` to the new number and write `release-notes/<VERSION>.md`, what changed since the last release (the release is refused without it); commit and push to `master`.
 2. Run the workflow by hand (Actions › Release › Run workflow) to build and pack
@@ -1111,6 +1115,7 @@ build_id.zsh        sourced: the one place the build id printed by --version is 
 compile_tar-musl.zsh  the static Linux release (musl): cross on the Mac → release/linux-<arch>/swift_tar, or native on Linux (compile_tar-linux.zsh --musl) → release/swift_tar
 release.zsh         package this platform's public build into dist/ as .tar.zst
 verify_release.zsh  run a linux-<arch>-musl archive on a Linux machine of its architecture
+verify_release-win.zsh  run a windows-<arch> archive under MSYS2 on a Windows machine without Swift
 publish.zsh         tag, take the six archives from CI, create the release as you, rewrite the brew and scoop files
 publish_rewrite.zsh sourced: publish.zsh's package-file rewrite
 release-notes/<X.Y.Z>.md  the notes of each release, used by publish.zsh

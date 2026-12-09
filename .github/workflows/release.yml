@@ -161,6 +161,11 @@ jobs:
       # 「unknown trust」拒絕所有資料庫（run 48319669777 第 1 次）。windows-2025 用同一個安裝檔與快取，
       # 那幾步都完成了。arm runner 以模擬方式執行 x64 的 MSYS2，或許是原因；未重現。在這裡重做信任
       # 設定，失敗就讓 job 停在這一步，而不是停在套件安裝。
+      # No `pacman -Sy`: with it, run 48400682838 got zstd 1.6.0 from the fresh database while
+      # libzstd stayed at the installer's 1.5.7 (a partial upgrade), and zstd then exited 127 in
+      # release.zsh. Install from the installer's own database, as `install:` did.
+      # 不跑 `pacman -Sy`：run 48400682838 因此從新同步的資料庫裝到 zstd 1.6.0，而 libzstd 仍是安裝檔的
+      # 1.5.7（部分升級），zstd 於是在 release.zsh 中以 127 結束。改用安裝檔自帶的資料庫，與 `install:` 相同。
       - name: MSYS2 keyring, zsh (Windows) / MSYS2 金鑰環、zsh（Windows）
         if: runner.os == 'Windows'
         shell: msys2 {0}
@@ -168,7 +173,6 @@ jobs:
           set -e
           pacman-key --init
           pacman-key --populate msys2
-          pacman -Sy --noconfirm
           pacman -S --noconfirm --needed zsh zstd
 
       # LF on Windows too: a CRLF checkout breaks every zsh script.
@@ -348,7 +352,6 @@ jobs:
           set -e
           pacman-key --init
           pacman-key --populate msys2
-          pacman -Sy --noconfirm
           pacman -S --noconfirm --needed zsh zstd tar diffutils gawk
 
       - uses: actions/checkout@v5

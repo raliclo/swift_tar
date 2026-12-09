@@ -5,7 +5,18 @@
 #
 #    ./release.zsh                                  this machine's build / 這台機器的建置
 #    SWIFT_TAR_PLATFORM=musl-aarch64 ./release.zsh  a musl build made on the Mac / Mac 上建的 musl 版
+#    ./release.zsh --full                           the full build (with LZFSE), as <stem>-full / 完整版（含 LZFSE），檔名 <stem>-full
 #    ./release.zsh --help                           print this and do nothing / 印出這段說明
+#
+#  --full packages a build made WITHOUT --no-lzfse / EXCLUDE_LZFSE, for the lzfse2 repository's
+#  own packages. It inverts the public checks: the version file must name lzfse2_commit, the
+#  binary must carry the LZFSE codecs and round-trip --other3-fast, and lzfse2's LICENSE ships as
+#  lzfse2-LICENSE.txt. Its archive is swift_tar-<V>-<platform>-full.tar.zst, a name no public
+#  asset has; swift_tar's own releases never use it.
+#  --full 打包「沒有」加 --no-lzfse／EXCLUDE_LZFSE 的建置，給 lzfse2 repo 自己的套件用。它把公開版的
+#  檢查反過來：version 檔必須記有 lzfse2_commit、執行檔必須含 LZFSE codec 並能完成 --other3-fast 往返，
+#  並以 lzfse2-LICENSE.txt 附上 lzfse2 的 LICENSE。封存名為 swift_tar-<V>-<平台>-full.tar.zst，沒有任何
+#  公開資產用這個名稱；swift_tar 自己的正式版從不使用它。
 #
 #  After the public build (no LZFSE): macOS ./compile_tar.zsh --no-lzfse; Windows
 #  EXCLUDE_LZFSE=1 zsh ./compile_tar-win.zsh; Linux EXCLUDE_LZFSE=1 zsh ./compile_tar-linux.zsh
@@ -29,11 +40,14 @@
 emulate -L zsh
 setopt no_unset pipe_fail errexit
 
+FULL=0
 case ${1:-} in
   '') ;;
-  -h|--help) sed -n '3,20p' ${0:A} | sed 's/^# \{0,2\}//'; exit 0 ;;
-  *) print -ru2 -- "release.zsh takes no argument (got: $1); see --help / release.zsh 不收引數（收到：$1），請見 --help"; exit 2 ;;
+  --full) FULL=1 ;;
+  -h|--help) sed -n '3,31p' ${0:A} | sed 's/^# \{0,2\}//'; exit 0 ;;
+  *) print -ru2 -- "release.zsh takes no argument but --full (got: $1); see --help / release.zsh 只收 --full（收到：$1），請見 --help"; exit 2 ;;
 esac
+(( $# <= 1 )) || { print -ru2 -- "release.zsh takes at most one argument; see --help / release.zsh 至多收一個引數，請見 --help"; exit 2; }
 
 # Record the last command via DEBUG trap so TRAPZERR names what failed and its exit/pipestatus
 # ($LINENO inside a trap function is the function's own line).
@@ -234,20 +248,33 @@ fi
 # asked, and searched, because a version file is something a build writes, not the binary.
 # 只發公開版。version 檔說建置編進了什麼；接著再問執行檔、再搜執行檔，因為 version 檔是建置寫出的
 # 東西，不是執行檔本身。
-grep -qx 'lzfse2=excluded' "$VERSION_FILE" || die "$VERSION_FILE does not say lzfse2=excluded; this is the full build, and only the public one is released" \
-                                                  "$VERSION_FILE 沒有寫 lzfse2=excluded；這是完整版，正式版只發公開版"
 # `grep -a`: on a binary without it grep prints one "Binary file matches" line, which a count
 # reads as one. `|| true`: a count of zero exits 1.
 # `grep -a`：少了它，grep 對二進位檔只印一行「Binary file matches」，計數會讀成 1。`|| true`：計數為零
 # 時 grep 以 1 結束。
 lz_hits=$(LC_ALL=C grep -a -c -E 'bvx3|other3' "$BIN" || true)
-[[ $lz_hits == 0 ]] || die "the binary still contains bvx3/other3 strings ($lz_hits lines); not the public build" \
-                           "執行檔仍含有 bvx3／other3 字串（$lz_hits 行）；不是公開版"
+if (( FULL )); then
+  # --full: the same two questions with the answers reversed.
+  # --full：同樣兩個問題，答案反過來。
+  grep -qE '^lzfse2_commit=[0-9a-f]{7,40}$' "$VERSION_FILE" \
+    || die "$VERSION_FILE does not name an lzfse2_commit; --full packages a build with LZFSE (build without --no-lzfse / EXCLUDE_LZFSE)" \
+           "$VERSION_FILE 沒有記下 lzfse2_commit；--full 打包的是含 LZFSE 的建置（建置時不要加 --no-lzfse／EXCLUDE_LZFSE）"
+  [[ $lz_hits != 0 ]] || die "the binary contains no bvx3/other3 strings; --full packages the build with LZFSE" \
+                             "執行檔不含 bvx3／other3 字串；--full 打包的是含 LZFSE 的建置"
+  [[ -r lzfse2/LICENSE ]] || die "lzfse2/LICENSE is missing; LZFSE is compiled in and its licence must ship" \
+                                 "缺少 lzfse2/LICENSE；LZFSE 已編進來，它的授權必須隨附"
+else
+  grep -qx 'lzfse2=excluded' "$VERSION_FILE" || die "$VERSION_FILE does not say lzfse2=excluded; this is the full build, and only the public one is released (--full packages it for lzfse2)" \
+                                                    "$VERSION_FILE 沒有寫 lzfse2=excluded；這是完整版，正式版只發公開版（給 lzfse2 用的完整版請加 --full）"
+  [[ $lz_hits == 0 ]] || die "the binary still contains bvx3/other3 strings ($lz_hits lines); not the public build" \
+                             "執行檔仍含有 bvx3／other3 字串（$lz_hits 行）；不是公開版"
+fi
 
 command -v zstd >/dev/null 2>&1 || die "zstd is not on PATH; releases are .tar.zst and this node cannot make one" \
                                        "zstd 不在 PATH 上；正式版是 .tar.zst，這個節點做不出來"
 
 STEM=swift_tar-$VERSION-$OS-$ARCH${LIBC:+-$LIBC}
+(( ! FULL )) || STEM=$STEM-full
 ARCHIVE=$DIST/$STEM.tar.zst
 [[ ! -e $ARCHIVE ]] || die "$ARCHIVE already exists; remove it first if you mean to replace it" \
                            "$ARCHIVE 已經存在；若真要取代它，請先自行刪除"
@@ -296,6 +323,7 @@ left=$(swift_tar_unstripped "$NM" "$STAGE/$BIN_NAME") || strip_rc=$?
                            "$BIN_NAME 沒有 strip；殘留的符號包括：${left//$'\n'/, }"
 cp -- "$VERSION_FILE" "$STAGE/version.txt"
 cp -- LICENSE "$STAGE/swift_tar-LICENSE.txt"
+(( ! FULL )) || cp -- lzfse2/LICENSE "$STAGE/lzfse2-LICENSE.txt"
 cp -- README.md README.zh-TW.md "$STAGE/"
 # A licence for every library the version file says is linked in statically.
 # version 檔記為靜態連結的每個函式庫，都附上它的授權。
@@ -474,9 +502,20 @@ got=$(cd -- "$CHECK/$STEM" && PATH=$VERIFY_PATH "./$BIN_NAME" --version | tr -d 
   PATH=$VERIFY_PATH "./$STEM/$BIN_NAME" -x -f probe/p.tar.gz -C probe/out
   cmp -s probe/in/a.txt probe/out/a.txt && cmp -s probe/in/b.txt probe/out/b.txt
 ) || die "the extracted binary could not round-trip a .tar.gz" "解開後的執行檔無法完成 .tar.gz 往返"
-# And it refuses LZFSE rather than substituting something.
-# 而且它拒絕 LZFSE，而不是改用別的東西。
-if ( cd -- "$CHECK" && "./$STEM/$BIN_NAME" -c --bvx3-fast -f probe/l.bin -C probe/in a.txt ) >/dev/null 2>&1; then
+if (( FULL )); then
+  # --full: the LZFSE codec must work, not merely be named in the binary.
+  # --full：LZFSE codec 必須能用，不只是名稱出現在執行檔裡。
+  (
+    cd -- "$CHECK"
+    mkdir -p probe/out-lz
+    PATH=$VERIFY_PATH "./$STEM/$BIN_NAME" -c --other3-fast -f probe/p.tar.other3 -C probe/in a.txt b.txt
+    PATH=$VERIFY_PATH "./$STEM/$BIN_NAME" -x -f probe/p.tar.other3 -C probe/out-lz
+    cmp -s probe/in/a.txt probe/out-lz/a.txt && cmp -s probe/in/b.txt probe/out-lz/b.txt
+  ) || die "the extracted binary could not round-trip --other3-fast; --full packages a working LZFSE build" \
+           "解開後的執行檔無法完成 --other3-fast 往返；--full 打包的必須是 LZFSE 能用的建置"
+# And the public build refuses LZFSE rather than substituting something.
+# 而公開版拒絕 LZFSE，而不是改用別的東西。
+elif ( cd -- "$CHECK" && "./$STEM/$BIN_NAME" -c --bvx3-fast -f probe/l.bin -C probe/in a.txt ) >/dev/null 2>&1; then
   die "the extracted binary accepted --bvx3-fast; it is not the public build" \
       "解開後的執行檔接受了 --bvx3-fast；它不是公開版"
 fi
@@ -488,4 +527,8 @@ write_sha256 "$DIST" "$STEM.tar.zst"
 print -r -- "$ARCHIVE"
 cat -- "$DIST/$STEM.tar.zst.sha256"
 print -r -- "$REPORTED"
-print -r -- "verified: extracted, ran, round-tripped a .tar.gz, refused LZFSE / 已驗證：解開、執行、完成 .tar.gz 往返、拒絕 LZFSE"
+if (( FULL )); then
+  print -r -- "verified: extracted, ran, round-tripped a .tar.gz and --other3-fast (full build, LZFSE in) / 已驗證：解開、執行、完成 .tar.gz 與 --other3-fast 往返（完整版，含 LZFSE）"
+else
+  print -r -- "verified: extracted, ran, round-tripped a .tar.gz, refused LZFSE / 已驗證：解開、執行、完成 .tar.gz 往返、拒絕 LZFSE"
+fi

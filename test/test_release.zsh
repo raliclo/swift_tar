@@ -141,6 +141,7 @@ else
   print 0.1.0 > "$R/VERSION"
   print 'licence' > "$R/LICENSE"; print 'readme' > "$R/README.md"; print 'readme' > "$R/README.zh-TW.md"
   print 'zlib licence' > "$R/zlib/LICENSE"
+  mkdir -p "$R/lzfse2"; print 'lzfse2 licence' > "$R/lzfse2/LICENSE"
   cp -R "$ROOT/licenses" "$R/"
   print -l 'swift_tar_version=20260101-000000' 'zlib_linkage=static' 'lzfse2=excluded' > "$R/version-$PLAT.txt"
   # Linux: the musl kind (see above), whose archive also carries every licence in licenses/.
@@ -151,7 +152,7 @@ else
     export FAKE_CFLAGS=-static
     LIBC_SUFFIX=-musl
   fi
-  print -l '/release/' '/dist/' > "$R/.gitignore"
+  print -l '/release/' '/dist/' '/lzfse2/' > "$R/.gitignore"
   ( cd "$R" && quiet_git init -q && quiet_git add . && quiet_git commit -qm rel )
   # Without an attribute on a staged file, the pax-header check below cannot fail. Measured: it
   # passed against the release.zsh that still wrote them.
@@ -167,11 +168,21 @@ else
   # script itself: release.zsh strips and checks the binary, and strip and nm cannot read a script.
   # 是一個把引數經 /bin/sh -c 交給那段腳本的編譯程式，而不是 #!/bin/sh 腳本本身：release.zsh 會 strip
   # 並檢查執行檔，而 strip 與 nm 讀不了腳本。
+  # FAKE_FULL=1: it also takes --other3-fast (as a gzip round trip), which writes the LZFSE codec's
+  # name into the binary, as a full build carries it. / FAKE_FULL=1：它也接受 --other3-fast（以 gzip
+  # 往返代替），這會把 LZFSE codec 的名稱寫進執行檔，與完整版一樣。
   make_fake() {
-    local s
-    s=$(print -l \
+    local s codec_test='[ "$2" = --gzip ]'
+    [ "${FAKE_FULL:-0}" = 1 ] && codec_test='{ [ "$2" = --gzip ] || [ "$2" = --other3-fast ]; }'
+    # FAKE_NAMES_LZ=1: the name other3 is in the binary but the flag is not handled -- a binary that
+    # names LZFSE without working. Inside the program, as appending to a Mach-O breaks strip.
+    # FAKE_NAMES_LZ=1：執行檔裡有 other3 這個名稱，但不處理該旗標——名稱在、卻不能用。放在程式裡面，
+    # 因為在 Mach-O 尾端附加東西會讓 strip 壞掉。
+    local lz_name=':'
+    [ "${FAKE_NAMES_LZ:-0}" = 1 ] && lz_name=': other3'
+    s=$(print -l "$lz_name" \
       "if [ \"\$1\" = --version ]; then echo 'swift_tar $1 ($2) 20260101-000000'; exit 0; fi" \
-      'if [ "$1" = -c ] && [ "$2" = --gzip ]; then f=$4; d=$6; shift 6; exec tar -czf "$f" -C "$d" "$@"; fi' \
+      "if [ \"\$1\" = -c ] && $codec_test; then f=\$4; d=\$6; shift 6; exec tar -czf \"\$f\" -C \"\$d\" \"\$@\"; fi" \
       'if [ "$1" = -x ]; then exec tar -xzf "$3" -C "$5"; fi' \
       "exit ${3:-1}")
     s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}
@@ -303,6 +314,48 @@ int main(int argc, char **argv) {
   fi
   rc=0; ( cd "$R" && ./release.zsh --nope ) >/dev/null 2>&1 || rc=$?
   check "release.zsh refuses an argument" "$rc" 2
+  rc=0; ( cd "$R" && ./release.zsh --full --full ) >/dev/null 2>&1 || rc=$?
+  check "release.zsh refuses a second argument" "$rc" 2
+
+  # --full: the full build (LZFSE in) for lzfse2's own packages, under a -full name. Every check
+  # here has its public counterpart above; each refusal is paired with the case that passes.
+  # --full：給 lzfse2 自己的套件用的完整版（含 LZFSE），檔名帶 -full。這裡每項檢查在上面都有公開版的
+  # 對應；每個拒絕都與會通過的案例配對。
+  relf() { rc=0; ( cd "$R" && ./release.zsh --full ) > "$TMP/rel.out" 2>&1 || rc=$?; }
+  FSTEM=$STEM-full
+  cp "$R/version-$PLAT.txt" "$TMP/vf.pub"
+  { grep -v -x 'lzfse2=excluded' "$TMP/vf.pub"; print 'lzfse2_commit=5515fe6cc46c6e1af979a619ce7ca1273782dbf7'; } > "$R/version-$PLAT.txt"
+  FAKE_FULL=1 make_fake 0.1.0 "$id"
+  relf
+  check "release.zsh --full: a full build is packaged" "$rc" 0
+  if [ -s "$R/dist/$FSTEM.tar.zst" ] && [ -s "$R/dist/$FSTEM.tar.zst.sha256" ] && [ ! -e "$R/dist/$STEM.tar.zst" ]; then
+    ok "release.zsh --full: the archive is named -full, never the public name"
+    listing=$(zstd -dq -c "$R/dist/$FSTEM.tar.zst" | tar -tf - | sed 's:/$::' | grep -c -x "$FSTEM/lzfse2-LICENSE.txt" || true)
+    check "release.zsh --full: lzfse2's licence ships as lzfse2-LICENSE.txt" "$listing" 1
+  else bad "release.zsh --full: the archive is named -full, never the public name ($(tail -3 "$TMP/rel.out" | tr '\n' '|'))"; fi
+  rm -rf "$R/dist"
+  relf_refuses() {   # relf_refuses <what> <text in the refusal>
+    relf
+    if [ "$rc" = 1 ] && says "$2" && [ ! -e "$R/dist/$FSTEM.tar.zst" ]; then ok "release.zsh --full refuses $1"
+    else bad "release.zsh --full refuses $1 (rc $rc; $(tr '\n' '|' < "$TMP/rel.out"))"; fi
+    rm -rf "$R/dist"
+  }
+  cp "$TMP/vf.pub" "$R/version-$PLAT.txt"
+  relf_refuses "a public build's version file (lzfse2=excluded)" "does not name an lzfse2_commit"
+  { grep -v -x 'lzfse2=excluded' "$TMP/vf.pub"; print 'lzfse2_commit=0123456789abcdef'; } > "$R/version-$PLAT.txt"
+  make_fake 0.1.0 "$id"
+  relf_refuses "a binary without the LZFSE codecs" "contains no bvx3/other3 strings"
+  FAKE_NAMES_LZ=1 make_fake 0.1.0 "$id"
+  relf_refuses "a binary that names LZFSE but cannot round-trip it" "could not round-trip --other3-fast"
+  FAKE_FULL=1 make_fake 0.1.0 "$id"
+  # lzfse2/ is ignored in this fixture (it is a submodule in the real tree), so taking the licence
+  # away leaves the tree clean and the id unchanged. / 這個夾具忽略 lzfse2/（真實的樹裡它是子模組），
+  # 所以拿掉授權後工作區仍乾淨、id 不變。
+  mv "$R/lzfse2/LICENSE" "$TMP/lzfse2-LICENSE"
+  relf_refuses "a tree without lzfse2/LICENSE" "lzfse2/LICENSE is missing"
+  mv "$TMP/lzfse2-LICENSE" "$R/lzfse2/LICENSE"
+  cp "$TMP/vf.pub" "$R/version-$PLAT.txt"
+  make_fake 0.1.0 "$id"
 fi
 
 # ---------------------------------------------------------------------

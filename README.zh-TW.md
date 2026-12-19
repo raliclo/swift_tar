@@ -184,6 +184,10 @@ CMake build tree 屬於開發產物，並非 runtime dependency，因此不放�
 自 0.2.0 起共六份：`linux-{x86_64,aarch64}-musl`（完全靜態，什麼都不需要；Linux 只出 musl 版）、
 `macos-{x86_64,arm64}` 與 `windows-{x86_64,arm64}`（隨附 Swift runtime DLL）。0.1.5 以前的版本把
 musl 版命名為 `linux-<arch>`。
+自 0.2.2 的下一版起，執行所需的檔案也以未壓縮形式提供，給還沒有 zstd 或 tar 的機器使用。每個檔案
+是一個獨立的資產，名稱為 `swift_tar-<版本>-<平台>-<檔名>`：執行檔，Windows 另加每個 DLL。每個平台
+另有一份 `swift_tar-<版本>-<平台>.files.sha256` 清單，可用 `sha256sum -c` 讀取。下載後把每個檔案
+改回平台之後那段檔名。
 `swift_tar --version` 會印出版本號、build id（在 tag 上建的執行檔是 `v0.2.0 / <commit>`）與來源戳記。
 
 自 0.2.0 起每份封存都帶有 GitHub 的建置來源證明（attestation），證明它是由本 repo 的 workflow

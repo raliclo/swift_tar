@@ -225,6 +225,11 @@ Releases are the public build (no LZFSE), one `.tar.zst` per platform on the
 static, needs nothing; Linux ships musl only), `macos-{x86_64,arm64}` and
 `windows-{x86_64,arm64}` (the Swift runtime DLLs ride along). Releases up to
 0.1.5 named the musl build `linux-<arch>`.
+From the release after 0.2.2, the files needed to run also come uncompressed, for
+a machine with no zstd or tar yet. Each one is a separate asset named
+`swift_tar-<version>-<platform>-<file>`: the executable, plus on Windows every DLL.
+Each platform also gets a `swift_tar-<version>-<platform>.files.sha256` manifest
+that `sha256sum -c` reads. Rename each file back to the part after the platform.
 `swift_tar --version` prints the version, the build id (`v0.2.0 / <commit>` for a
 binary built at the tag) and the provenance stamp.
 

@@ -10,15 +10,17 @@
 #  --publish signs and pushes tag v<X.Y.Z>, waits for the CI run it starts
 #  (.github/workflows/release.yml builds, verifies and attests the six archives:
 #  macos-{x86_64,arm64}, linux-{x86_64,aarch64}-musl, windows-{x86_64,arm64}), downloads and checks
-#  them, creates the release with YOUR gh login and release-notes/<X.Y.Z>.md, downloads every
-#  asset back, and rewrites Formula/swift_tar.rb (the brew tap, macOS arm64) and
-#  ../bucket/swift_tar.json (the scoop bucket in the parent lzfse2 repository, Windows x86_64);
-#  committing those two is left to you.
+#  them, creates the release with YOUR gh login and release-notes/<X.Y.Z>.md (each archive's
+#  executable, and the Windows DLLs, also go up uncompressed with a .files.sha256 manifest per
+#  platform; see publish_raw.zsh), downloads every asset back, and rewrites Formula/swift_tar.rb
+#  (the brew tap, macOS arm64) and ../bucket/swift_tar.json (the scoop bucket in the parent
+#  lzfse2 repository, Windows x86_64); committing those two is left to you.
 #  --publish 會簽章並推送 tag v<X.Y.Z>，等它啟動的 CI（.github/workflows/release.yml 建置、驗證並簽署
 #  六份封存的來源證明：macos-{x86_64,arm64}、linux-{x86_64,aarch64}-musl、windows-{x86_64,arm64}）
-#  跑完，下載並檢查它們，以**你**的 gh 登入帶 release-notes/<X.Y.Z>.md 建立 release，把每個資產下載
-#  回來比對，再改寫 Formula/swift_tar.rb（brew tap，macOS arm64）與 ../bucket/swift_tar.json（上層
-#  lzfse2 repo 的 scoop bucket，Windows x86_64）；兩者的 commit 留給你。
+#  跑完，下載並檢查它們，以**你**的 gh 登入帶 release-notes/<X.Y.Z>.md 建立 release（每份封存裡的
+#  執行檔與 Windows 的 DLL 也以未壓縮形式上傳，每個平台附一份 .files.sha256 清單；見
+#  publish_raw.zsh），把每個資產下載回來比對，再改寫 Formula/swift_tar.rb（brew tap，macOS arm64）
+#  與 ../bucket/swift_tar.json（上層 lzfse2 repo 的 scoop bucket，Windows x86_64）；兩者的 commit 留給你。
 # =====================================================================
 # Ported from csv2's publish.zsh (/Volumes/LinuxCS/sos/csv2), which replaced seven hand steps
 # after the one mistake in its v0.1.0 lived in them. Its lessons are kept: checksums are
@@ -47,7 +49,7 @@ REPO=raliclo/swift_tar
 # --help answers before the version is read, so it is never taken for one.
 # --help 在讀取版本之前回答，所以不會被當成版本。
 case ${1:-} in
-  -h|--help) sed -n '3,21p' ${0:A} | sed 's/^# \{0,2\}//'; exit 0 ;;
+  -h|--help) sed -n '3,23p' ${0:A} | sed 's/^# \{0,2\}//'; exit 0 ;;
   -*) print -ru2 -- "the first argument is the version, not an option (got: $1); see --help / 第一個引數是版本，不是選項（收到：$1），請見 --help"; exit 2 ;;
 esac
 VERSION=${1:-}
@@ -279,6 +281,20 @@ if (( DO_PUBLISH )); then
   done
 fi
 
+# The uncompressed assets: each platform's executable (and DLLs on Windows) taken out of the
+# archive just checked, with a .files.sha256 manifest per platform; see publish_raw.zsh.
+# 未壓縮資產：從剛檢查過的封存取出每個平台的執行檔（Windows 另加 DLL），每個平台附一份
+# .files.sha256 清單；見 publish_raw.zsh。
+source "$HERE/publish_raw.zsh"
+would "take each platform's executable (and DLLs) out of its archive as uncompressed assets, with a .files.sha256 manifest per platform"
+if (( DO_PUBLISH )); then
+  for plat in $PLATFORMS; do
+    raw_assets "$DIST/swift_tar-$VERSION-$plat.tar.zst" "$plat" "$DIST"
+  done
+  for a in $RAW_ASSETS; do HASH[${a:t}]=$(sha256_of "$a"); done
+  say "  uncompressed assets / 未壓縮資產：${#RAW_ASSETS}"
+fi
+
 # ---------------------------------------------------------------------
 # 5. The release, created here as you, with every archive and .sha256 and the notes.
 #    6. Download back and compare.
@@ -286,7 +302,8 @@ fi
 # ---------------------------------------------------------------------
 typeset -a ASSETS
 for a in $ARCHIVES; do ASSETS+=("$a" "$a.sha256"); done
-would "gh release create $TAG -R $REPO with the ${#PLATFORMS} archives, their .sha256 and ${NOTES:t}, as your gh login"
+ASSETS+=("${RAW_ASSETS[@]}")
+would "gh release create $TAG -R $REPO with the ${#PLATFORMS} archives, their .sha256, the uncompressed assets and ${NOTES:t}, as your gh login"
 if (( DO_PUBLISH )); then
   gh release create "$TAG" -R "$REPO" --verify-tag \
     --title "swift_tar $VERSION" \
@@ -297,7 +314,7 @@ fi
 
 would "re-download each asset from the public URL and compare against the checked file"
 if (( DO_PUBLISH )); then
-  for a in $ARCHIVES; do
+  for a in $ARCHIVES $RAW_ASSETS; do
     base=${a:t}
     url=https://github.com/$REPO/releases/download/$TAG/$base
     curl -sfL "$url" -o "$tmp/$base" || die "$base is not downloadable at $url" "$base 在 $url 下載不到"

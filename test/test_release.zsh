@@ -697,6 +697,66 @@ if [ -r "$MANIFEST_SRC" ]; then
   else bad "publish.zsh refuses a version without release notes (rc $rc: $out)"; fi
 fi
 
+# ---------------------------------------------------------------------
+# publish_raw.zsh: the uncompressed assets, on archives shaped like the real ones.
+# publish_raw.zsh：未壓縮資產，在形狀與真實封存相同的封存上跑。
+# ---------------------------------------------------------------------
+R=$TMP/raw
+mkdir -p "$R"
+# fake_archive <platform> <file...>: swift_tar-9.9.9-<platform>.tar.zst holding those files
+# (each containing its own name) beside a licence and a README, as release.zsh lays them out.
+# fake_archive <平台> <檔案...>：swift_tar-9.9.9-<平台>.tar.zst，內含那些檔案（內容是各自的檔名），
+# 旁邊放授權與 README，與 release.zsh 的排列相同。
+fake_archive() {
+  local plat=$1 d=$R/src/swift_tar-9.9.9-$1 f
+  rm -rf -- "$d"; mkdir -p -- "$d"
+  for f in "${@:2}" swift_tar-LICENSE.txt README.md; do print -r -- "$f" > "$d/$f"; done
+  (cd -- "$R/src" && tar -cf - "swift_tar-9.9.9-$plat") | zstd -q -o "$R/swift_tar-9.9.9-$plat.tar.zst" -f
+}
+raw() {   # raw <platform> [out]: runs raw_assets in a subshell; RAW_ASSETS' names go to $TMP/raw.out
+  local out=${2:-$R/out}
+  mkdir -p -- "$out"
+  ( VERSION=9.9.9
+    sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -- "$1" | cut -d' ' -f1
+                  else openssl dgst -sha256 -r "$1" | cut -d' ' -f1; fi }
+    die() { print -ru2 -- "$1"; exit 1 }
+    . "$ROOT/publish_raw.zsh"; raw_assets "$R/swift_tar-9.9.9-$1.tar.zst" "$1" "$out"
+    print -rl -- ${RAW_ASSETS:t} ) > "$TMP/raw.out" 2>&1
+}
+
+fake_archive windows-x86_64 swift_tar.exe swiftCore.dll vcruntime140.dll
+rc=0; raw windows-x86_64 || rc=$?
+check "raw: a Windows archive is taken apart" "$rc" 0
+check "raw: Windows assets are the exe and every DLL, then the manifest, licences and README left out" \
+  "$(tr '\n' ' ' < "$TMP/raw.out")" \
+  "swift_tar-9.9.9-windows-x86_64-swiftCore.dll swift_tar-9.9.9-windows-x86_64-swift_tar.exe swift_tar-9.9.9-windows-x86_64-vcruntime140.dll swift_tar-9.9.9-windows-x86_64.files.sha256 "
+check "raw: an asset holds the archive's bytes for that file" "$(<"$R/out/swift_tar-9.9.9-windows-x86_64-swiftCore.dll")" swiftCore.dll
+check "raw: the manifest has one line per asset" "$(wc -l < "$R/out/swift_tar-9.9.9-windows-x86_64.files.sha256" | tr -d ' ')" 3
+# The manifest must verify with the tool a consumer would use, from the directory holding the assets.
+# 清單必須能用使用端會用的工具，在放資產的目錄裡驗證通過。
+if command -v sha256sum >/dev/null 2>&1; then verify_cmd=(sha256sum -c); else verify_cmd=(shasum -a 256 -c); fi
+rc=0; (cd -- "$R/out" && $verify_cmd swift_tar-9.9.9-windows-x86_64.files.sha256) >/dev/null 2>&1 || rc=$?
+check "raw: the manifest verifies with ${verify_cmd[1]} -c" "$rc" 0
+# Control for the check above: a changed asset must fail it. / 上面那項的對照：資產被改過就必須失敗。
+print tampered >> "$R/out/swift_tar-9.9.9-windows-x86_64-swiftCore.dll"
+rc=0; (cd -- "$R/out" && $verify_cmd swift_tar-9.9.9-windows-x86_64.files.sha256) >/dev/null 2>&1 || rc=$?
+check "raw: control: a changed asset fails the manifest" "$rc" 1
+
+fake_archive macos-arm64 swift_tar
+rc=0; raw macos-arm64 || rc=$?
+check "raw: a macOS archive gives the executable and the manifest" "$rc:$(tr '\n' ' ' < "$TMP/raw.out")" \
+  "0:swift_tar-9.9.9-macos-arm64-swift_tar swift_tar-9.9.9-macos-arm64.files.sha256 "
+
+fake_archive windows-arm64 swift_tar.exe
+rc=0; raw windows-arm64 "$R/o2" || rc=$?
+check "raw: refuses a Windows archive without DLLs" "$rc:$(grep -c 'without any DLL' "$TMP/raw.out")" "1:1"
+fake_archive linux-x86_64-musl swift_tar stray.dll
+rc=0; raw linux-x86_64-musl "$R/o3" || rc=$?
+check "raw: refuses DLLs in a non-Windows archive" "$rc:$(grep -c 'DLLs in a non-Windows archive' "$TMP/raw.out")" "1:1"
+fake_archive linux-aarch64-musl README.txt
+rc=0; raw linux-aarch64-musl "$R/o4" || rc=$?
+check "raw: refuses an archive with no executable" "$rc:$(grep -c 'expected one swift_tar' "$TMP/raw.out")" "1:1"
+
 echo "-----------------------------------------"
 echo "PASS: $pass  FAIL: $fail"
 [ "$fail" -eq 0 ]

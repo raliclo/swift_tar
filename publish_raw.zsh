@@ -38,7 +38,11 @@ raw_assets() {   # raw_assets <archive.tar.zst> <platform> <outdir>; appends to 
   [[ -d $work/$stem ]] || die "${archive:t} holds no $stem/ directory" "${archive:t} 裡沒有 $stem/ 目錄"
 
   local -a exes dlls
-  exes=( $work/$stem/swift_tar(.N) $work/$stem/swift_tar.exe(.N) )
+  # One pattern that reads the directory, not two literal names: under MSYS a stat of
+  # "swift_tar" finds swift_tar.exe, so the literal pair counted that file twice (run 50439780085).
+  # 用一個會讀目錄的樣式，而不是兩個字面名稱：MSYS 下 stat "swift_tar" 會找到 swift_tar.exe，
+  # 於是字面的兩個名稱把同一個檔案算了兩次（run 50439780085）。
+  exes=( $work/$stem/swift_tar(|.exe)(.N) )
   dlls=( $work/$stem/*.(#i)dll(.N) )
   (( ${#exes} == 1 )) || die "${archive:t}: expected one swift_tar or swift_tar.exe, found ${#exes}" \
                              "${archive:t}：預期恰好一個 swift_tar 或 swift_tar.exe，找到 ${#exes} 個"

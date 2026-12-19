@@ -556,8 +556,22 @@ typedef struct {
     size_t length;
     unsigned long crc;
     la_int64_t bytes;         /* uncompressed bytes actually read */
+    /* The ctime the walk saw, copied when the job is queued (write_entry_header later unsets it
+     * on the entry). See compress_job. / 走訪時看到的 ctime，在排入工作時複製下來（之後
+     * write_entry_header 會把項目上的 ctime 清掉）。見 compress_job。 */
+    int ctime_set;
+    la_int64_t ctime_sec;
+    long ctime_nsec;
     char error[512];
 } zip_job;
+
+/* The ctime nanoseconds of a struct stat: st_ctimespec on Apple, st_ctim on Linux (glibc and
+ * musl). / struct stat 的 ctime 奈秒：Apple 上是 st_ctimespec，Linux（glibc 與 musl）上是 st_ctim。 */
+#if defined(__APPLE__)
+#define SWIFT_TAR_CTIME_NSEC(st) ((long)(st).st_ctimespec.tv_nsec)
+#else
+#define SWIFT_TAR_CTIME_NSEC(st) ((long)(st).st_ctim.tv_nsec)
+#endif
 #endif
 
 typedef struct {
@@ -606,7 +620,15 @@ static void compress_job(zip_job *job, int base_dir, int follow_symlinks,
     la_int64_t remaining = job->cost;
 
     /* Do not block on a replacement FIFO or read a different inode from the one scanned.
-     * 避免因替換後的 FIFO 阻塞，也不讀取與掃描時不同的 inode。 */
+     * The ctime as well: a file removed and created again can get the freed inode number back
+     * (ext4 did so 5 times in 5 on the LinuxCS guest, 2026-12-19), and device and inode alone
+     * then take the new file for the old one. Creating a file sets its ctime, so the
+     * replacement's differs. The cost: a file whose metadata changed after the scan (chmod,
+     * chown, a new hard link, a write) is left out too, which is reported the same way.
+     * 避免因替換後的 FIFO 阻塞，也不讀取與掃描時不同的 inode。也比對 ctime：刪掉再建立的檔案可能
+     * 拿回剛釋放的 inode 編號（LinuxCS guest 的 ext4 上 5 輪 5 次，2026-12-19），只看裝置與 inode
+     * 就會把新檔當成舊檔。建立檔案會設定它的 ctime，所以替換品的 ctime 不同。代價：掃描後中繼資料
+     * 被改過的檔案（chmod、chown、多一個硬連結、寫入）也會被略過，回報方式相同。 */
     int flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK | (follow_symlinks ? 0 : O_NOFOLLOW);
     fd = openat(base_dir, path != NULL ? path : "", flags);
     int open_error = 0;
@@ -614,7 +636,10 @@ static void compress_job(zip_job *job, int base_dir, int follow_symlinks,
         open_error = errno;
     } else if (!S_ISREG(opened.st_mode) ||
                opened.st_dev != archive_entry_dev(job->entry) ||
-               (la_int64_t)opened.st_ino != archive_entry_ino64(job->entry)) {
+               (la_int64_t)opened.st_ino != archive_entry_ino64(job->entry) ||
+               (job->ctime_set &&
+                ((la_int64_t)opened.st_ctime != job->ctime_sec ||
+                 SWIFT_TAR_CTIME_NSEC(opened) != job->ctime_nsec))) {
         open_error = ESTALE;
     }
     if (open_error != 0) {
@@ -866,6 +891,9 @@ static int pipeline_add(zip_pipeline *pipeline, struct archive_entry *entry) {
         job = &pipeline->jobs[pipeline->end % ZIP_WINDOW_JOBS];
         memset(job, 0, sizeof(*job));
         job->entry = entry;
+        job->ctime_set = archive_entry_ctime_is_set(entry);
+        job->ctime_sec = (la_int64_t)archive_entry_ctime(entry);
+        job->ctime_nsec = archive_entry_ctime_nsec(entry);
         job->cost = cost;
         job->done = cost == 0;
         pipeline->in_flight += cost;

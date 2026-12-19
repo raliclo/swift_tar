@@ -76,6 +76,11 @@ swap() {
   # 替換檔，是裝置／inode 比對管不到的。
   case $1 in
     file)    cp other_file target.new && mv target.new target ;;
+    # Removed and created again: on ext4 this gets the freed inode number back, which only the
+    # ctime check catches (the inode line in a failure says whether it did).
+    # 刪掉再重建：在 ext4 上會拿回剛釋放的 inode 編號，只有 ctime 比對擋得住（失敗訊息裡的 inode
+    # 那段會說明是否如此）。
+    recreate) rm -f target; cp other_file target ;;
     fifo)    rm -f target; mkfifo target ;;
     symlink) rm -f target; ln -s secret target ;;
   esac
@@ -101,7 +106,7 @@ stored() {
   fi
 }
 
-for kind in file fifo symlink; do
+for kind in file recreate fifo symlink; do
   swap $kind
   got=$(stored)
   if [[ $got == original ]]; then

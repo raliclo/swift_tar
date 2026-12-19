@@ -452,13 +452,7 @@ release/swift_tar -t -f src.tar.gz
 release/swift_tar -t -f src.zip
 release/swift_tar -x -f src.tar.bvx3 -C /tmp/out
 release/swift_tar --cat -f package.rpm > payload.cpio          # 剝除 RPM 外包裝
-release/swift_tar -x -f pkg.nupkg -C /tmp/out build/native/x64/WebView2Loader.dll build/native/WebView2.h
 ```
-
-**封存之後的成員名稱決定 `-t`、`-x`、`-O` 處理哪些成員**，tar 與 ZIP 皆同：名稱與成員
-完全相符，或是某目錄及其下的一切。開頭的 `./` 與結尾的 `/` 不影響，也不展開萬用字元。其餘
-成員一律不動。沒有命中任何成員的名稱，會在其他部分完成後回報，並以 1 結束。ZIP 仍不支援
-`--strip-components`。
 
 **同一封存的兩個成員不得落到同一個檔案。** 在區分大小寫的檔案系統上寫出的封存可同時持有
 `file.txt` 與 `File.txt`；在不區分大小寫的目的地上，後者會摧毀前者。此情形會被拒絕：

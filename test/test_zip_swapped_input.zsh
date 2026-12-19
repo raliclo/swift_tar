@@ -65,11 +65,19 @@ swap() {
   local pid=$! t
   for (( t = 0; t < 100; t++ )); do [[ -e out.zip ]] && break; sleep 0.02; done
   sleep 0.3
-  rm -f target
+  # The file is renamed over the listed one while that one still exists, so the two never share an
+  # inode number. Removing it first let ext4 hand the freed number to the replacement: 5 rounds of
+  # 5 on the LinuxCS guest's ext4, none on its tmpfs (2026-12-19), and the CI container's overlayfs
+  # passes the upper ext4's numbers through, so this case failed on Linux while testing nothing
+  # it meant to. A replacement that does reuse the number is beyond a device/inode check.
+  # 替換檔在原檔仍存在時改名蓋過去，兩者不會共用 inode 編號。先刪除原檔的話，ext4 會把釋放的編號交給
+  # 替換檔：LinuxCS guest 的 ext4 上 5 輪全是如此，tmpfs 上沒有（2026-12-19）；CI 容器的 overlayfs
+  # 直接沿用上層 ext4 的編號，於是這一項在 Linux 上失敗，卻沒測到它想測的東西。真的重用了編號的
+  # 替換檔，是裝置／inode 比對管不到的。
   case $1 in
     file)    cp other_file target.new && mv target.new target ;;
-    fifo)    mkfifo target ;;
-    symlink) ln -s secret target ;;
+    fifo)    rm -f target; mkfifo target ;;
+    symlink) rm -f target; ln -s secret target ;;
   esac
   ino_after=$(zstat -L +inode target)
   for (( t = 0; t < 300; t++ )); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done

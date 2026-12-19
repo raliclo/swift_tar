@@ -534,6 +534,30 @@ release/swift_tar -x -f src.tar.bvx3 -C /tmp/out
 release/swift_tar --cat -f package.rpm > payload.cpio          # strip RPM wrapper
 ```
 
+**Extracting one file.** Name the member after the archive, spelled as `-t`
+lists it; GNU tar takes the same form:
+
+```sh
+release/swift_tar -t -f p.tar.zst                               # find the name
+release/swift_tar -x -f p.tar.zst proj/sub/b.txt                # -> proj/sub/b.txt
+release/swift_tar -x -f p.tar.zst -C out proj/sub/b.txt         # -> out/proj/sub/b.txt
+release/swift_tar -x -O -f p.tar.zst proj/sub/b.txt             # to stdout, no file
+release/swift_tar -x -f p.tar.zst -C out --strip-components 2 proj/sub/b.txt   # -> out/b.txt
+release/swift_tar -x -f p.tar.zst proj/sub                      # a directory and all under it
+tar -x -f p.tar.zst proj/sub/b.txt                              # GNU tar, same form
+```
+
+Where the two differ (swift_tar 0.2.2, GNU tar 1.35):
+
+| case | swift_tar | GNU tar |
+|---|---|---|
+| a wildcard such as `'proj/*.txt'` | not expanded; reported not found, exit 1 | expanded only with `--wildcards` |
+| an archive made with `-C src .`, whose names start with `./` | `proj/a.txt` and `./proj/a.txt` both match | only `./proj/a.txt` matches |
+| a name that is not in the archive | named in the error, exit 1 | named in the error, exit 2 |
+
+Member names select members of tar archives only; on a ZIP, 0.2.2 refuses them,
+so a ZIP is extracted whole.
+
 **Two members of one archive may not land on the same file.** An archive written
 on a case-sensitive filesystem can hold `file.txt` and `File.txt`; on a
 destination that does not distinguish case the second would destroy the first.

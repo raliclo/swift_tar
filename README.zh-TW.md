@@ -454,6 +454,28 @@ release/swift_tar -x -f src.tar.bvx3 -C /tmp/out
 release/swift_tar --cat -f package.rpm > payload.cpio          # 剝除 RPM 外包裝
 ```
 
+**只解出單一檔案。** 在封存後面寫上成員名稱，拼法照 `-t` 列出的；GNU tar 的寫法相同：
+
+```sh
+release/swift_tar -t -f p.tar.zst                               # 先找出名稱
+release/swift_tar -x -f p.tar.zst proj/sub/b.txt                # -> proj/sub/b.txt
+release/swift_tar -x -f p.tar.zst -C out proj/sub/b.txt         # -> out/proj/sub/b.txt
+release/swift_tar -x -O -f p.tar.zst proj/sub/b.txt             # 輸出到標準輸出，不寫檔
+release/swift_tar -x -f p.tar.zst -C out --strip-components 2 proj/sub/b.txt   # -> out/b.txt
+release/swift_tar -x -f p.tar.zst proj/sub                      # 一個目錄及其下所有內容
+tar -x -f p.tar.zst proj/sub/b.txt                              # GNU tar，寫法相同
+```
+
+兩者的差異（swift_tar 0.2.2、GNU tar 1.35）：
+
+| 情況 | swift_tar | GNU tar |
+|---|---|---|
+| 萬用字元，例如 `'proj/*.txt'` | 不展開；回報找不到，以 1 結束 | 要加 `--wildcards` 才會展開 |
+| 以 `-C src .` 建立、名稱帶 `./` 前綴的封存 | `proj/a.txt` 與 `./proj/a.txt` 都能比對到 | 只有 `./proj/a.txt` 比對得到 |
+| 封存裡沒有的名稱 | 錯誤訊息指出該名稱，以 1 結束 | 錯誤訊息指出該名稱，以 2 結束 |
+
+成員名稱只在 tar 類封存上選取成員；在 ZIP 上 0.2.2 會拒絕，所以 ZIP 只能整包解開。
+
 **同一封存的兩個成員不得落到同一個檔案。** 在區分大小寫的檔案系統上寫出的封存可同時持有
 `file.txt` 與 `File.txt`；在不區分大小寫的目的地上，後者會摧毀前者。此情形會被拒絕：
 

@@ -280,8 +280,33 @@ private func runZipCreate(archivePath: String, files: [String], changeDir: Strin
     }
 }
 
+// Member operands for ZIP reading (-t, -x, -O). The C reader asks through a plain function
+// pointer, which cannot capture, so the operands and the ones matched so far live here, in a
+// Mutex like the other settings it consults. Set once per runZipRead, before the reader starts.
+// ZIP 讀取（-t、-x、-O）的成員名稱。C 讀取端透過不能捕獲的函式指標詢問，所以名稱與目前已命中者
+// 放在這裡，與它詢問的其他設定一樣收在 Mutex 中。每次 runZipRead 在讀取開始前設定一次。
+private let zipSelectionBox = Mutex<(keys: [String], hit: Set<String>)>(([], []))
+
+/// Whether a ZIP member is selected by the operands, by the tar reader's rule: an exact match
+/// or anything under that directory, no wildcards. Records which operand matched.
+/// ZIP 成員是否被名稱選中，規則與 tar 讀取端相同：完全相符，或位在該目錄之下，不展開萬用字元。
+/// 並記下是哪個名稱命中。
+private func zipMemberSelected(_ name: String) -> Bool {
+    zipSelectionBox.withLock { s in
+        guard !s.keys.isEmpty else { return true }
+        let key = TarReader.selectionKey(name)
+        guard let hit = s.keys.first(where: { key == $0 || key.hasPrefix($0 + "/") }) else {
+            return false
+        }
+        s.hit.insert(hit)
+        return true
+    }
+}
+
 private func runZipRead(archivePath: String, extract: Bool, destDir: String,
-                        toStdout: Bool, verbose: Bool, restoreMtime: Bool) throws {
+                        toStdout: Bool, verbose: Bool, restoreMtime: Bool,
+                        members: [String]) throws {
+    zipSelectionBox.withLock { $0 = (members.map(TarReader.selectionKey), []) }
     // Create -C's target first. The tar extract path reaches its destination by
     // joining -C into each entry's path, so the directory-creation step makes
     // the whole chain on the way; the ZIP path hands -C to libarchive, which
@@ -315,7 +340,11 @@ private func runZipRead(archivePath: String, extract: Bool, destDir: String,
                              tarNoLinks ? 1 : 0,
                              { path, isDirectory in
                                  guard let path else { return 0 }
-                                 return TarReader.memberIsExcluded(String(cString: path),
+                                 let name = String(cString: path)
+                                 // Selection first, then --exclude, as in TarReader.run.
+                                 // 先看選取，再看 --exclude，與 TarReader.run 相同。
+                                 guard zipMemberSelected(name) else { return 1 }
+                                 return TarReader.memberIsExcluded(name,
                                                                    isDirectory: isDirectory != 0) ? 1 : 0
                              },
                              &error, error.count)
@@ -323,6 +352,14 @@ private func runZipRead(archivePath: String, extract: Bool, destDir: String,
     }
     guard status == 0 else {
         throw TarError.io(cMessage(error))
+    }
+    // A member operand never found is an error, reported after everything else, as on the tar path.
+    // 找不到的成員名稱是錯誤，在其他一切完成後才回報，與 tar 路徑相同。
+    let (keys, hit) = zipSelectionBox.withLock { ($0.keys, $0.hit) }
+    let missing = keys.filter { !hit.contains($0) }
+    for m in missing { eprint("swift_tar: \(m): not found in archive / 封存中找不到 \(m)") }
+    if !missing.isEmpty {
+        throw TarError.io("\(missing.count) member name(s) not found in archive / 封存中找不到 \(missing.count) 個成員名稱")
     }
 }
 
@@ -8536,14 +8573,11 @@ struct SwiftTarMain {
                     if stripComponents != 0 {
                         throw TarError.io("--strip-components is not supported for ZIP extraction / ZIP 解出不支援 --strip-components")
                     }
-                    // ZIP 後端尚不支援成員選取；拒絕，而不是像 0.1.4 那樣默默解出全部（N2）。
-                    // The ZIP backend cannot select members yet; refuse rather than extract everything as 0.1.4 did (N2).
-                    if !files.isEmpty {
-                        throw TarError.io("member names are not supported for ZIP yet; nothing was read / ZIP 尚不支援指定成員名稱；未讀取任何內容")
-                    }
+                    // 成員名稱與 tar 路徑同樣選取成員（N2）；0.2.2 在此直接拒絕。
+                    // Member operands select members as on the tar path (N2); 0.2.2 refused them here.
                     try runZipRead(archivePath: archivePath, extract: doExtract,
                                    destDir: destDir, toStdout: toStdout, verbose: verbose,
-                                   restoreMtime: restoreMtime)
+                                   restoreMtime: restoreMtime, members: files)
                 } else {
                     try runRead(archivePath: archivePath, extract: doExtract,
                                 destDir: destDir, inflight: inflightN, verbose: verbose,

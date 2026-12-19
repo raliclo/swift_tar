@@ -532,7 +532,15 @@ release/swift_tar -t -f src.tar.gz
 release/swift_tar -t -f src.zip
 release/swift_tar -x -f src.tar.bvx3 -C /tmp/out
 release/swift_tar --cat -f package.rpm > payload.cpio          # strip RPM wrapper
+release/swift_tar -x -f pkg.nupkg -C /tmp/out build/native/x64/WebView2Loader.dll build/native/WebView2.h
 ```
+
+**Member names after the archive select what `-t`, `-x` and `-O` touch**, on tar
+and ZIP alike: a name matches itself exactly, or a directory and everything under
+it. A leading `./` or trailing `/` does not matter, and there are no wildcards.
+Every other member is left alone. A name that matches nothing is reported once
+the rest is done, and the exit status is 1. `--strip-components` is still refused
+on ZIP.
 
 **Two members of one archive may not land on the same file.** An archive written
 on a case-sensitive filesystem can hold `file.txt` and `File.txt`; on a

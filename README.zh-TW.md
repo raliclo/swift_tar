@@ -456,6 +456,7 @@ release/swift_tar -t -f src.tar.gz
 release/swift_tar -t -f src.zip
 release/swift_tar -x -f src.tar.bvx3 -C /tmp/out
 release/swift_tar --cat -f package.rpm > payload.cpio          # 剝除 RPM 外包裝
+release/swift_tar -x -f pkg.nupkg -C /tmp/out build/native/x64/WebView2Loader.dll build/native/WebView2.h
 ```
 
 **只解出單一檔案。** 在封存後面寫上成員名稱，拼法照 `-t` 列出的；GNU tar 的寫法相同：
@@ -478,7 +479,9 @@ tar -x -f p.tar.zst proj/sub/b.txt                              # GNU tar，寫�
 | 以 `-C src .` 建立、名稱帶 `./` 前綴的封存 | `proj/a.txt` 與 `./proj/a.txt` 都能比對到 | 只有 `./proj/a.txt` 比對得到 |
 | 封存裡沒有的名稱 | 錯誤訊息指出該名稱，以 1 結束 | 錯誤訊息指出該名稱，以 2 結束 |
 
-成員名稱只在 tar 類封存上選取成員；在 ZIP 上 0.2.2 會拒絕，所以 ZIP 只能整包解開。
+同樣的名稱在 ZIP 上也適用，`-t`、`-x`、`-O` 皆同，如上方 `pkg.nupkg` 那一行。沒有命中任何成員
+的名稱，會在其他部分完成後回報。ZIP 仍不支援 `--strip-components`。0.2.2 在 ZIP 上完全拒絕成員
+名稱，所以用那一版時 ZIP 只能整包解開。
 
 **同一封存的兩個成員不得落到同一個檔案。** 在區分大小寫的檔案系統上寫出的封存可同時持有
 `file.txt` 與 `File.txt`；在不區分大小寫的目的地上，後者會摧毀前者。此情形會被拒絕：

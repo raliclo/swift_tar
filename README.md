@@ -537,6 +537,7 @@ release/swift_tar -t -f src.tar.gz
 release/swift_tar -t -f src.zip
 release/swift_tar -x -f src.tar.bvx3 -C /tmp/out
 release/swift_tar --cat -f package.rpm > payload.cpio          # strip RPM wrapper
+release/swift_tar -x -f pkg.nupkg -C /tmp/out build/native/x64/WebView2Loader.dll build/native/WebView2.h
 ```
 
 **Extracting one file.** Name the member after the archive, spelled as `-t`
@@ -560,8 +561,10 @@ Where the two differ (swift_tar 0.2.2, GNU tar 1.35):
 | an archive made with `-C src .`, whose names start with `./` | `proj/a.txt` and `./proj/a.txt` both match | only `./proj/a.txt` matches |
 | a name that is not in the archive | named in the error, exit 1 | named in the error, exit 2 |
 
-Member names select members of tar archives only; on a ZIP, 0.2.2 refuses them,
-so a ZIP is extracted whole.
+The same names work on a ZIP, for `-t`, `-x` and `-O` alike, as in the `pkg.nupkg`
+line above. A name that matches nothing is reported once the rest is done.
+`--strip-components` is still refused on ZIP. 0.2.2 refused member names on a ZIP
+altogether, so with that release a ZIP is extracted whole.
 
 **Two members of one archive may not land on the same file.** An archive written
 on a case-sensitive filesystem can hold `file.txt` and `File.txt`; on a

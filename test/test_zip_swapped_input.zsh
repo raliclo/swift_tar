@@ -99,7 +99,8 @@ swap() {
 stored() {
   if [[ $rc == hung || ! -s out.zip ]]; then print -r -- '(no archive)'; return; fi
   if "$ST" -t -f out.zip | grep -qx target; then
-    # Whole archive: -x does not take member names for ZIP. / 整包解開：ZIP 的 -x 不接受成員名稱。
+    # Whole archive, so this also runs against a 0.2.2 binary, which refused member names on a ZIP.
+    # 整包解開，讓這裡也能對 0.2.2 的執行檔執行：它在 ZIP 上拒絕成員名稱。
     rm -rf x && mkdir x && "$ST" -x -f out.zip -C x && print -r -- "$(<x/target)"
   else
     print -r -- '(absent)'

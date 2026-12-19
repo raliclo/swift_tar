@@ -39,6 +39,7 @@ pass=0 fail=0
 ok()  { print -r -- "PASS: $1"; pass=$((pass + 1)) }
 bad() { print -r -- "FAIL: $1"; fail=$((fail + 1)) }
 
+zmodload -F zsh/stat b:zstat || exit 1
 TMP="$(mktemp -d)"
 trap 'rm -rf -- "$TMP"' EXIT
 cd -q "$TMP" || exit 1
@@ -55,6 +56,11 @@ print -r -- 'REPLACED' > other_file
 swap() {
   rm -f out.zip target err
   print -r -- 'original' > target
+  # The inode before and after the swap, for the failure message: the worker's check compares
+  # device and inode, so a replacement that reuses the freed inode number cannot be told apart.
+  # 替換前後的 inode，供失敗訊息使用：工作執行緒比對的是裝置與 inode，重用被釋放的 inode 編號的
+  # 替換品無從分辨。
+  ino_before=$(zstat +inode target)
   "$ST" -c --zip -n 2 -f out.zip big1 big2 big3 target 2> err &
   local pid=$! t
   for (( t = 0; t < 100; t++ )); do [[ -e out.zip ]] && break; sleep 0.02; done
@@ -65,6 +71,7 @@ swap() {
     fifo)    mkfifo target ;;
     symlink) ln -s secret target ;;
   esac
+  ino_after=$(zstat -L +inode target)
   for (( t = 0; t < 300; t++ )); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
   if kill -0 $pid 2>/dev/null; then
     kill -9 $pid; wait $pid 2>/dev/null
@@ -94,7 +101,7 @@ for kind in file fifo symlink; do
   elif [[ $rc != hung && $rc != 0 && $got == '(absent)' ]] && grep -q 'target.*left out' err; then
     ok "$kind swapped in after the scan: left out and named on stderr, exit $rc"
   else
-    bad "$kind swapped in after the scan: left out (rc $rc; stored [$got]; stderr [$(<err)])"
+    bad "$kind swapped in after the scan: left out (rc $rc; stored [$got]; stderr [$(<err)]; inode $ino_before -> $ino_after)"
   fi
 done
 

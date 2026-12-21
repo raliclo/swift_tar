@@ -25,8 +25,13 @@ cd "$SCRIPT_DIR"
 # 原始碼包沒有 .git，也可能落在完全沒有 git 的地方（Buildroot guest）。那裡的原始碼就是送
 # 進來的那一份：本腳本取不到 pin，並會明說。patch 仍然會套用——apply_patches.zsh 不需要
 # git——因為未 patch 的 libarchive 建置與連結起來和 patch 過的一模一樣。
+# Asked of git, not of `[ -e .git ]`: a copied tree keeps .git files that point nowhere
+# (patch/git_checkout.zsh, 2026-12-21).
+# 問 git，而不是問 `[ -e .git ]`：複製出來的樹會留著指向不存在之處的 .git 檔案
+# （patch/git_checkout.zsh，2026-12-21）。
+. ./patch/git_checkout.zsh
 in_git=0
-if command -v git >/dev/null 2>&1 && [ -e .git ]; then in_git=1; fi
+if swift_tar_git_checkout .; then in_git=1; fi
 if [ "$in_git" = 1 ]; then
     # Never moves a checked-out submodule; see submodule_pins.zsh. / 絕不移動已 checkout 的子模組；見 submodule_pins.zsh。
     . ./submodule_pins.zsh

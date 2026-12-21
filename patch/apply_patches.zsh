@@ -110,7 +110,16 @@ typeset -i problems=0 applied=0 already=0 obsolete=0
 # 了（2026-10-13，發生在暫存副本上）。改為直接比對：patch 新增的每一行都在檔案裡，就是
 # 已套用；不全在、而它移除的每一行都還在，就是未套用；其餘皆為過期。`patch` 只用來做出
 # 修改，做完再讀一次文字確認它真的做了。
-with_git() { [[ -e $ROOT/$1/.git ]] && command -v git >/dev/null 2>&1; }
+# Asked of git, not of `[ -e .git ]`: a copied drop keeps .git files that point nowhere
+# (git_checkout.zsh). The answer is kept per submodule, so its notice is printed once.
+# 問 git，而不是問 `[ -e .git ]`：複製出來的原始碼包會留著指向不存在之處的 .git 檔案
+# （git_checkout.zsh）。答案依 submodule 記住，所以它的提示只印一次。
+. "$HERE/git_checkout.zsh"
+typeset -A git_ok
+with_git() {
+  [[ -n ${git_ok[$1]-} ]] || { git_ok[$1]=0; swift_tar_git_checkout "$ROOT/$1" "$1" && git_ok[$1]=1; }
+  (( git_ok[$1] ))
+}
 #
 # The lines are compared a hunk at a time, as one run of consecutive lines with their
 # context, not one by one anywhere in the file. One by one, a patch whose added lines all

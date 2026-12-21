@@ -111,6 +111,23 @@ for f in $files; do cmp -s "$TMP/libarchive/$f" "$ROOT/libarchive/$f" || same=0;
 (( same )) && ok "after the round trip the drop is byte-identical to the submodule" \
   || bad "after the round trip the drop is byte-identical to the submodule"
 
+# A drop copied with only the .git/ directories excluded keeps each submodule's .git *file*,
+# which points at a .git/modules/... that is not there. It must read as a drop: until
+# 2026-12-21 the script took it for a checkout, `git apply` failed, and every patch was reported
+# "neither applies nor reverses", telling the reader that upstream had changed.
+# 只排除 .git/ 目錄複製出來的原始碼包，會留著各 submodule 的 .git **檔案**，它指向一個不存在的
+# .git/modules/...。這必須被當成原始碼包：2026-12-21 之前腳本把它當成 checkout，`git apply` 失敗，
+# 每個 patch 都被回報「既套不上也反套不上」，讓讀的人以為上游改了。
+print -r -- 'gitdir: ../.git/modules/libarchive' > "$TMP/libarchive/.git"
+rc=0; run --check || rc=$?
+[ "$rc" = 1 ] && [ "$(grep -c '未套用' "$TMP/out")" = "$npatch" ] && ! grep -q 'neither applies nor reverses' "$TMP/out" \
+  && ok "a drop with a broken libarchive/.git file reads as a drop: every patch not applied" \
+  || bad "a drop with a broken libarchive/.git file reads as a drop: every patch not applied (rc $rc; $(tr '\n' '|' < "$TMP/out"))"
+grep -q 'libarchive/.git' "$TMP/out" \
+  && ok "and the broken .git is named, with the reason it was not used" \
+  || bad "and the broken .git is named, with the reason it was not used ($(tr '\n' '|' < "$TMP/out"))"
+rm -f "$TMP/libarchive/.git"
+
 # Neither state: one line a patch adds is present and one it removes is gone.
 # 兩者皆非：patch 新增的某一行在、移除的某一行不在。
 f=${files[1]}
@@ -138,7 +155,7 @@ grep -q 'neither applies nor reverses' "$TMP/out" && [ "$rc" = 1 ] \
 # 編出來的 patch，免得上面的東西被重複計數。
 DUP="$TMP/dup"
 mkdir -p "$DUP/patch/demo" "$DUP/demo"
-cp "$ROOT/patch/apply_patches.zsh" "$ROOT/patch/tool.zsh" "$DUP/patch/"
+cp "$ROOT/patch/apply_patches.zsh" "$ROOT/patch/tool.zsh" "$ROOT/patch/git_checkout.zsh" "$DUP/patch/"
 print -l 'int first(void) {' '    return 1;' '}' 'int second(void) {' '    int ret;' '    return 2;' '}' > "$DUP/demo/a.c"
 cp "$DUP/demo/a.c" "$DUP/a.c.orig"
 print -rl -- '--- a/a.c' '+++ b/a.c' '@@ -1,3 +1,4 @@' ' int first(void) {' '+    int ret;' '     return 1;' ' }' \
@@ -189,7 +206,7 @@ fi
 # 會在建置前停下來。
 NEW="$TMP/new"
 mkdir -p "$NEW/patch/demo" "$NEW/demo"
-cp "$ROOT/patch/apply_patches.zsh" "$ROOT/patch/tool.zsh" "$NEW/patch/"
+cp "$ROOT/patch/apply_patches.zsh" "$ROOT/patch/tool.zsh" "$ROOT/patch/git_checkout.zsh" "$NEW/patch/"
 print -l 'int a;' > "$NEW/demo/a.c"
 print -rl -- '--- /dev/null' '+++ b/b.c' '@@ -0,0 +1,2 @@' '+int x;' '+int y;' \
   > "$NEW/patch/demo/0001-new-file.patch"
@@ -219,7 +236,7 @@ rc=0; nrun --check || rc=$?
 if command -v git >/dev/null 2>&1; then
   CR="$TMP/crlf"
   mkdir -p "$CR/patch/demo" "$CR/demo"
-  cp "$ROOT/patch/apply_patches.zsh" "$ROOT/patch/tool.zsh" "$CR/patch/"
+  cp "$ROOT/patch/apply_patches.zsh" "$ROOT/patch/tool.zsh" "$ROOT/patch/git_checkout.zsh" "$CR/patch/"
   print -l 'int a;' 'int b;' 'int c;' > "$CR/demo/a.c"
   cp "$CR/demo/a.c" "$CR/a.c.orig"
   print -rl -- '--- a/a.c' '+++ b/a.c' '@@ -1,3 +1,3 @@' ' int a;' '-int b;' '+int B;' ' int c;' \

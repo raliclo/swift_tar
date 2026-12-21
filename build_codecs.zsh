@@ -108,8 +108,13 @@ cross=()
 # shipped, and record that the commit is not known rather than keep the previous one.
 # 原始碼包沒有 .git，也可能沒有 git（Buildroot guest）：依送來的內容建置，並記下 commit
 # 不明，而不是沿用上一次的值。
+# Asked of git, not of `[ -e .git ]`: a copied tree keeps .git files that point nowhere
+# (patch/git_checkout.zsh, 2026-12-21).
+# 問 git，而不是問 `[ -e .git ]`：複製出來的樹會留著指向不存在之處的 .git 檔案
+# （patch/git_checkout.zsh，2026-12-21）。
+. ./patch/git_checkout.zsh
 in_git=0
-if command -v git >/dev/null 2>&1 && [ -e .git ]; then in_git=1; fi
+if swift_tar_git_checkout .; then in_git=1; fi
 if [ "$in_git" = 1 ]; then
     # Never moves a checked-out submodule; see submodule_pins.zsh. / 絕不移動已 checkout 的子模組；見 submodule_pins.zsh。
     . ./submodule_pins.zsh

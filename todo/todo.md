@@ -4516,10 +4516,26 @@ out-of-memory error paths. A Linux build against a shared system libarchive (one
 never built) was on this list; that kind of build was removed on 2026-10-14, and
 `compile_tar-linux.zsh` now always builds libarchive from `libarchive/`, as on macOS.
 
-## 複製出來的樹留著 `.git` 檔案時，建置以 git 錯誤中止 ▸ ⚪ 未修 / A copied tree that keeps its `.git` file aborts the build with a git error
+## 複製出來的樹留著 `.git` 檔案時，建置以 git 錯誤中止 ▸ 🟢 已修 2026-12-21（重現後修正，Linux 驗證）/ A copied tree that keeps its `.git` file aborts the build with a git error ▸ fixed 2026-12-21 (reproduced, then fixed; verified on Linux)
 
-**回報**：2026-10-14，LinuxCS-M4 session 在它的 guest 上建置 `f0c9144` 時遇到。這個 session 沒有
-重現過，以下的成因是讀程式碼得到的。
+**修正（2026-12-21）**：在雲端 Linux 上以 `rsync --exclude='.git/'` 複製並放上指向不存在之處的頂層 `.git`
+檔案，**重現**了兩支建置腳本以「fatal: not a git repository」中止；只留 submodule 的 `.git` 檔案時，
+`apply_patches.zsh` 果然把四個 patch 全報成「既套不上也反套不上」（叫人去查上游，實際上都沒變）。三處改為共用
+`patch/git_checkout.zsh` 的 `swift_tar_git_checkout`：問 `git rev-parse --git-dir`，`.git` 在而 git 讀不了時，
+印出 git 的原因並走原始碼包那條路。修正後同一份複製樹上 `build_codecs.zsh`、`build_libarchive.zsh` 都以 0
+建完（patch 依文字套用再還原），codec 版本記為 `unknown-source-drop`。`test_patch_drop.zsh` 新增 2 項（修正前
+失敗、修正後通過，25/0）；`test_submodule_pins.zsh` 6/0。`release.zsh` 的 `[[ -e $HERE/.git ]]` 未改：發布只在
+真正的 checkout 上進行。
+Reproduced on cloud Linux with an rsync copy and a dangling top-level `.git` file: both build scripts
+stopped on "fatal: not a git repository", and with only the submodules' `.git` files
+`apply_patches.zsh` reported all four patches "neither applies nor reverses". The three checks now
+share `swift_tar_git_checkout` in `patch/git_checkout.zsh`, which asks `git rev-parse --git-dir` and,
+when a `.git` is there but unreadable, prints git's reason and goes the source-drop way. On the same
+copy both scripts then build with exit 0. `test_patch_drop.zsh` gains two checks (failing before,
+passing after). `release.zsh` keeps its test: releases are made from real checkouts.
+
+**回報**：2026-10-14，LinuxCS-M4 session 在它的 guest 上建置 `f0c9144` 時遇到。~~這個 session 沒有
+重現過，以下的成因是讀程式碼得到的。~~（2026-12-21 已重現，成因如下所述。）
 
 **現象**：來源樹是複製出來的（rsync 只排除 `.git/` 目錄），`.git` 這個**檔案**還在。
 `build_codecs.zsh:89` 與 `build_libarchive.zsh:29` 以 `[ -e .git ]` 判斷是否為 git checkout，

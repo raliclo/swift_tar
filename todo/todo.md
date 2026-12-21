@@ -4563,7 +4563,18 @@ way (untested). Workaround: exclude `.git` files too, or build the drop from `gi
 Possible fix: ask git (`git rev-parse --git-dir`) in all three places, with a test on a copy
 that carries a broken `.git` file.
 
-## 沙箱拒絕 AF_INET 的 socket 或 bind 時，`-test` 啟動子行程後以 SIGSEGV 結束 ▸ ⚪ 待決定 / Where a sandbox denies AF_INET sockets or bind, `-test` dies of SIGSEGV once it starts a subprocess ▸ awaiting a decision
+## 沙箱拒絕 AF_INET 的 socket 或 bind 時，`-test` 啟動子行程後以 SIGSEGV 結束 ▸ 🟢 已修 2026-12-21（使用者選 (b)）/ Where a sandbox denies AF_INET sockets or bind, `-test` dies of SIGSEGV once it starts a subprocess ▸ fixed 2026-12-21 (the user chose (b))
+
+**修正（2026-12-21）**：使用者選 (b)。`loopbackConnects`（Bool）改為 `loopbackProbe`，分三種結果：可用、
+loopback 未啟用、被沙箱拒絕。`socket`、`bind` 或 `connect` 回 EACCES／EPERM 時，`-test` 以 1 結束並印出
+「這個沙箱不允許對 AF_INET socket 呼叫 <呼叫>()」，不再啟動子行程、不再崩潰；其他失敗（descriptor 用完等）
+照舊放行。`test/test_loopback_probe.zsh` 的兩個 seccomp 案例改為要求這個拒絕：對 0.2.2 失敗（rc 139、子行程
+已啟動），對本修正的建置（swift:6.4.2-noble 容器，glibc，0 警告）4/4 通過；裝上 zip 後 `-test` 本身也以 0 結束。
+The user chose (b). loopbackConnects (a Bool) is now loopbackProbe with three outcomes: usable,
+loopback down, denied by a sandbox. EACCES or EPERM from socket, bind or connect makes -test exit 1
+with "this sandbox denies <call>() on AF_INET sockets", starting no subprocess and not crashing; any
+other failure still lets the subprocess run. The test's two seccomp cases now require that refusal:
+they fail against 0.2.2 (rc 139, subprocess started) and pass 4/4 against this build.
 
 **發現**：2026-12-21 在雲端 Linux 上驗證 `loopbackConnects` 時（見下方審查第 2 項），以 seccomp 讓
 `socket(AF_INET)` 或 `bind()` 回 EACCES。探測照 2026-10-14 的修正判為「無從判斷」並放行；接著

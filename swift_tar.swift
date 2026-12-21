@@ -7224,7 +7224,24 @@ func compareTrees(_ a: String, _ b: String) -> Bool {
 /// 只有「連線沒有完成」或「127.0.0.1 不是可 bind 的位址」才算「不行」。探測因其他原因架不
 /// 起來（拿不到 socket、bind 被拒：沙箱不准，或 descriptor 用完）時，對 `lo` 一無所知；在那裡
 /// 回答「不行」會拒絕所有子行程，還叫使用者去啟用一個本來就啟用的介面。
+///
+/// A sandbox that denies these calls (EACCES or EPERM from socket, bind or connect) is its own
+/// answer, though: Foundation's Process makes the same calls for its CFSocket wakeup pair, and
+/// letting the subprocess through there killed swift_tar with SIGSEGV (rc 139, measured under
+/// seccomp on 2026-12-21). That is refused too, with its own message, since lo is not the cause.
+/// Any other failure (no descriptors left, ...) still says nothing and lets the subprocess run.
+/// 不過，拒絕這些呼叫的沙箱（socket、bind 或 connect 回 EACCES 或 EPERM）本身就是答案：Foundation 的
+/// Process 為 CFSocket 的 wakeup pair 做的正是同樣的呼叫，在那裡放行子行程會讓 swift_tar 以 SIGSEGV
+/// 結束（rc 139，2026-12-21 以 seccomp 實測）。所以這種情況也拒絕，但用它自己的訊息，因為成因不是
+/// lo。其他失敗（descriptor 用完等）依舊說明不了什麼，照樣讓子行程執行。
 #if os(Linux)
+private enum LoopbackProbe {
+    case usable
+    case loopbackDown
+    /// The call the sandbox refused. / 沙箱拒絕的那個呼叫。
+    case deniedBySandbox(String)
+}
+private func sandboxDenied(_ code: Int32) -> Bool { code == EACCES || code == EPERM }
 // glibc's headers make SOCK_STREAM and SOCK_NONBLOCK an enum, which Swift imports with a
 // rawValue; musl's (the static release, compile_tar-musl.zsh) make them plain Int32 macros,
 // where `.rawValue` does not exist and the build stopped.
@@ -7237,9 +7254,9 @@ private let sockNonblock = Int32(SOCK_NONBLOCK.rawValue)
 private let sockStream = SOCK_STREAM
 private let sockNonblock = SOCK_NONBLOCK
 #endif
-private let loopbackConnects: Bool = {
+private let loopbackProbe: LoopbackProbe = {
     let listener = socket(AF_INET, sockStream, 0)
-    guard listener >= 0 else { return true }
+    guard listener >= 0 else { return sandboxDenied(errno) ? .deniedBySandbox("socket") : .usable }
     defer { close(listener) }
     var addr = sockaddr_in()
     addr.sin_family = sa_family_t(AF_INET)
@@ -7254,20 +7271,26 @@ private let loopbackConnects: Bool = {
     }
     // 127.0.0.1 not being an address here is the interface being down, so that one is a "no".
     // 127.0.0.1 在這裡不是一個位址，就是介面未啟用，所以這一種算「不行」。
-    guard bound else { return bindErrno != EADDRNOTAVAIL }
+    guard bound else {
+        if bindErrno == EADDRNOTAVAIL { return .loopbackDown }
+        return sandboxDenied(bindErrno) ? .deniedBySandbox("bind") : .usable
+    }
     let client = socket(AF_INET, sockStream | sockNonblock, 0)
-    guard client >= 0 else { return true }
+    guard client >= 0 else { return sandboxDenied(errno) ? .deniedBySandbox("socket") : .usable }
     defer { close(client) }
     let started = withUnsafePointer(to: &addr) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, len) }
     }
-    if started == 0 { return true }
-    guard errno == EINPROGRESS else { return false }
+    if started == 0 { return .usable }
+    let connectErrno = errno
+    if sandboxDenied(connectErrno) { return .deniedBySandbox("connect") }
+    guard connectErrno == EINPROGRESS else { return .loopbackDown }
     var waiting = pollfd(fd: client, events: Int16(POLLOUT), revents: 0)
-    guard poll(&waiting, 1, 500) == 1 else { return false }
+    guard poll(&waiting, 1, 500) == 1 else { return .loopbackDown }
     var pending: Int32 = 0
     var pendingLen = socklen_t(MemoryLayout<Int32>.size)
-    return getsockopt(client, SOL_SOCKET, SO_ERROR, &pending, &pendingLen) == 0 && pending == 0
+    let connected = getsockopt(client, SOL_SOCKET, SO_ERROR, &pending, &pendingLen) == 0 && pending == 0
+    return connected ? .usable : .loopbackDown
 }()
 #endif
 
@@ -7275,8 +7298,14 @@ private let loopbackConnects: Bool = {
 /// 子行程會等不回來時回傳 false，並在 stderr 說明原因。
 func subprocessesUsable() -> Bool {
 #if os(Linux)
-    if !loopbackConnects {
+    switch loopbackProbe {
+    case .usable:
+        break
+    case .loopbackDown:
         eprint("swift_tar: cannot run a subprocess: no TCP connection to 127.0.0.1 can be made, and Foundation would wait forever. Bring the loopback interface up (ip link set lo up). / 無法執行子行程：連不上 127.0.0.1，Foundation 會永久等待。請啟用 loopback 介面（ip link set lo up）。")
+        return false
+    case .deniedBySandbox(let call):
+        eprint("swift_tar: cannot run a subprocess: this sandbox denies \(call)() on AF_INET sockets, which Foundation needs to start and wait for one. Allow AF_INET sockets on 127.0.0.1, or run where they are allowed. / 無法執行子行程：這個沙箱不允許對 AF_INET socket 呼叫 \(call)()，而 Foundation 啟動並等待子行程需要它。請允許 127.0.0.1 上的 AF_INET socket，或改在允許的環境執行。")
         return false
     }
 #endif

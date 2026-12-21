@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
-# test_loopback_probe.zsh -- on Linux, -test refuses at once when 127.0.0.1 cannot be reached, and only then.
-# test_loopback_probe.zsh -- Linux 上，連不上 127.0.0.1 時 -test 立刻拒絕，而且只有那時才拒絕。
+# test_loopback_probe.zsh -- on Linux, -test refuses at once, with the right reason, where a subprocess cannot work.
+# test_loopback_probe.zsh -- Linux 上，子行程跑不起來時 -test 立刻拒絕，並說出正確的原因。
 #
 #   ./test/test_loopback_probe.zsh                          # release/swift_tar
 #   ST=/path/to/swift_tar ./test/test_loopback_probe.zsh    # a specific binary
@@ -11,28 +11,29 @@
 # review (item 2) narrowed a "no" to a connection that does not complete or 127.0.0.1 not being
 # bindable; that code is Linux-only and was never run on Linux until this test (2026-12-21).
 # Covered here: lo down, in a new network namespace (unshare -n), refuses within seconds with the
-# loopback message; lo up never shows it; and the fixed branch itself, a probe that cannot be set
-# up, provoked with a seccomp filter (a small C program built here with clang) that makes
-# socket(AF_INET) or bind() fail with EACCES. There the probe must not refuse: a `tar` on PATH
-# that leaves a marker shows the subprocess was started, and the loopback message must be
-# absent. What happens after is Foundation's: its CFSocket needs the same calls and the process
-# dies of SIGSEGV (rc 139, measured 2026-12-21), so the exit status is not asserted.
+# loopback message; lo up never shows it; and a sandbox that denies the calls, provoked with a
+# seccomp filter (a small C program built here with clang) that makes socket(AF_INET) or bind()
+# fail with EACCES. Letting the subprocess through there killed swift_tar with SIGSEGV (rc 139,
+# measured 2026-12-21: Foundation's CFSocket needs the same calls), so since then the probe
+# refuses with its own message: exit 1, the sandbox message naming the call, not the loopback
+# one, and no subprocess started (a `tar` on PATH that leaves a marker shows whether one was).
 # Shrinking ulimit -n was tried first and failed elsewhere (the loader, CFSocket) before the probe.
 #
 # Linux 上 loopback 介面未啟用時，Foundation 的 Process 會永久等待，所以 swift_tar.swift 的
 # loopbackConnects 在 -test 啟動子行程前先探測 127.0.0.1（2026-10-12：-test 在以 init=/bin/sh 開機的
 # guest 上停了 18 分鐘）。2026-10-14 審查（第 2 項）把「不行」收窄為連線沒有完成、或 127.0.0.1 無法 bind；
 # 這段程式只在 Linux 編譯，直到本測試（2026-12-21）才在 Linux 上執行。這裡涵蓋：在新的網路命名空間
-# （unshare -n）裡 lo 未啟用時，數秒內以 loopback 訊息拒絕；lo 正常時從不出現該訊息；以及修正的那個分支
-# 本身——探測架不起來——以 seccomp 過濾器（這裡用 clang 建的小 C 程式）讓 socket(AF_INET) 或 bind() 以
-# EACCES 失敗來觸發。此時探測不得拒絕：PATH 上會留下標記的 `tar` 證明子行程有啟動，且不得出現 loopback
-# 訊息。之後的事屬於 Foundation：它的 CFSocket 需要同樣的呼叫，行程以 SIGSEGV 結束（rc 139，2026-12-21
-# 實測），所以不斷言結束碼。先試過縮小 ulimit -n，它在探測之前就在別處（載入器、CFSocket）失敗。
+# （unshare -n）裡 lo 未啟用時，數秒內以 loopback 訊息拒絕；lo 正常時從不出現該訊息；以及拒絕這些呼叫的
+# 沙箱——以 seccomp 過濾器（這裡用 clang 建的小 C 程式）讓 socket(AF_INET) 或 bind() 以 EACCES 失敗來觸發。
+# 在那裡放行子行程曾讓 swift_tar 以 SIGSEGV 結束（rc 139，2026-12-21 實測：Foundation 的 CFSocket 需要同樣
+# 的呼叫），所以從那時起探測以它自己的訊息拒絕：以 1 結束、印出指名該呼叫的沙箱訊息而非 loopback 訊息、
+# 且不啟動子行程（PATH 上會留下標記的 `tar` 看得出有沒有啟動）。先試過縮小 ulimit -n，它在探測之前就在
+# 別處（載入器、CFSocket）失敗。
 set -euo pipefail
 
 script_path="${0:A}"
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-  sed -n '2,30p' "$script_path" | sed 's/^# \{0,1\}//'
+  sed -n '2,31p' "$script_path" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 HERE="${script_path:h}"
@@ -133,10 +134,11 @@ else
   for what in socket bind; do
     rm -f "$TMP/marker"
     rc=0; PATH="$TMP/bin:$PATH" timeout 60 "$TMP/deny" $what "$ST" -test > "$TMP/$what.out" 2>&1 || rc=$?
-    if [ -e "$TMP/marker" ] && ! grep -qF "$MSG" "$TMP/$what.out"; then
-      ok "$what denied: the probe does not refuse, and the subprocess starts (rc $rc, Foundation's)"
+    if [ "$rc" = 1 ] && [ ! -e "$TMP/marker" ] && grep -qF "this sandbox denies $what()" "$TMP/$what.out" \
+       && ! grep -qF "$MSG" "$TMP/$what.out"; then
+      ok "$what denied: refused with the sandbox message, exit 1, no subprocess, no crash"
     else
-      bad "$what denied: the probe does not refuse, and the subprocess starts (rc $rc; marker $([ -e "$TMP/marker" ] && echo yes || echo no); $(grep -F "$MSG" "$TMP/$what.out" | head -1))"
+      bad "$what denied: refused with the sandbox message, exit 1, no subprocess, no crash (rc $rc; marker $([ -e "$TMP/marker" ] && echo yes || echo no); $(grep -m2 'swift_tar:' "$TMP/$what.out" | tr '\n' '|'))"
     fi
   done
 fi

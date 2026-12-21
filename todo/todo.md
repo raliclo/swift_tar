@@ -4547,7 +4547,7 @@ way (untested). Workaround: exclude `.git` files too, or build the drop from `gi
 Possible fix: ask git (`git rev-parse --git-dir`) in all three places, with a test on a copy
 that carries a broken `.git` file.
 
-## 2026-10-14 對 `18606cd..923b17e` 的審查：十項發現 ▸ 🟡 已修，macOS 已驗；第 1 項的修法在 Windows 實測是壞的、已另修，~~第 2、7 項仍待 Linux~~ 第 2 項仍待 Linux（第 7 項 2026-11-07 WSL 已驗）/ Review of `18606cd..923b17e`: ten findings; finding 1's fix was measured broken on Windows and re-fixed, 2 awaits Linux (7 verified on WSL 2026-11-07)
+## 2026-10-14 對 `18606cd..923b17e` 的審查：十項發現 ▸ 🟡 已修，macOS 已驗；第 1 項的修法在 Windows 實測是壞的、已另修，~~第 2、7 項仍待 Linux~~ ~~第 2 項仍待 Linux~~ 第 2 項 Linux 已驗一部分（2026-12-21；探測架不起來的分支需 seccomp，未驗）（第 7 項 2026-11-07 WSL 已驗）/ Review of `18606cd..923b17e`: ten findings; finding 1's fix was measured broken on Windows and re-fixed, 2 partly verified on Linux 2026-12-21 (7 verified on WSL 2026-11-07)
 
 **範圍**：`18606cd..923b17e`（約 3,981 行新增）。修正前後各在 macOS 上重建並跑 `test/` 全部 23 支，
 兩次皆 23 支以 0 結束；`test_patch_drop.zsh` 由 12 項變 16 項。
@@ -4555,7 +4555,7 @@ that carries a broken `.git` file.
 | # | 位置 | 問題 | 修法 | 驗證 |
 | --- | --- | --- | --- | --- |
 | 1 | `swift_tar.swift` `winStat` | 任何 reparse point 都被當成 symlink；去重檔、AppExecLink、WSL 檔、雲端佔位檔被存成目標為空的連結，內容遺失而結束碼為 0 | ~~只有在讀得出連結目的地時，reparse 位元才算數~~ → **此修法在 Windows 實測是壞的**：dangling symlink 的 `destinationOfSymbolicLink` 也回 nil（與 junction 無異），於是修好 junction 的同時把 dangling 連結又弄壞。已改以 reparse **tag**（`IO_REPARSE_TAG_SYMLINK` 或 `IO_REPARSE_TAG_LX_SYMLINK`）分類、並以 `FSCTL_GET_REPARSE_POINT` 讀目標——見「2026-10-14 `4d24b8d` 的 code review」條目 | **Windows 已驗（2026-10-14，Win 端 session）**：原修法令 `-c` exit 1「cannot open f20_dangling」；tag 修法後 readahead 16/0、junction 端到端內容保留 |
-| 2 | `swift_tar.swift` `loopbackConnects` | 探測架不起來（拿不到 socket、bind 被拒）也回答「不行」，於是拒絕所有子行程 | 只有連線未完成、或 bind 得到 `EADDRNOTAVAIL` 才算「不行」 | **未驗：Linux 專屬程式碼，本機不編譯它** |
+| 2 | `swift_tar.swift` `loopbackConnects` | 探測架不起來（拿不到 socket、bind 被拒）也回答「不行」，於是拒絕所有子行程 | 只有連線未完成、或 bind 得到 `EADDRNOTAVAIL` 才算「不行」 | ~~**未驗：Linux 專屬程式碼，本機不編譯它**~~ **Linux 已驗一部分（2026-12-21，雲端 Linux x86_64，0.2.2 musl）**：`lo` 未啟用（`unshare -n`）時 `-test` 立刻以 1 結束並印 loopback 訊息；`lo` 正常時不出現。修法本身的分支（拿不到 socket、bind 被拒）要 seccomp 才觸發得了，未驗；縮小 `ulimit -n` 會先在載入器、CFSocket 失敗，量不到探測。`test/test_loopback_probe.zsh` / Partly verified on Linux: lo down refuses at once, lo up never does; the probe-failure branch itself needs seccomp and is not verified |
 | 3 | `libarchive_zip_bridge.c` | 執行中變大的檔案：`-n 1` 以錯誤結束，多執行緒卻讀到 EOF 並存下，且記憶體不受視窗上限約束 | 兩條路徑都只讀到列出時的大小 | macOS 實測，見下 |
 | 4 | `swift_tar.swift` `-test` | 找不到標準 tar 時印「略過」並以 0 結束 | 改為印出 FAIL 並以 1 結束 | macOS：PATH 清空時 rc=1 |
 | 5 | `patch/apply_patches.zsh` | 無 git 時逐行在整個檔案找，新增行已存在於別處的 patch 被判為已套用；`patch` 的輸出被丟掉 | 以 hunk 為單位連同前後文比對；失敗時印出 git 或 `patch` 的輸出 | 新增 4 項測試，對舊腳本 3 項失敗 |

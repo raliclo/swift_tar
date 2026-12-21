@@ -4582,7 +4582,7 @@ fix this exited 1 with a wrong message. Options: keep it, or refuse on EACCES/EP
 correct message ("the sandbox denies AF_INET sockets"), exiting 1 instead of crashing. Only
 `-test` starts subprocesses.
 
-## 2026-10-14 對 `18606cd..923b17e` 的審查：十項發現 ▸ 🟡 已修，macOS 已驗；第 1 項的修法在 Windows 實測是壞的、已另修，~~第 2、7 項仍待 Linux~~ ~~第 2 項仍待 Linux~~ ~~第 2 項 Linux 已驗一部分~~ 第 2 項 Linux 已驗（2026-12-21，含以 seccomp 觸發的修正分支）（第 7 項 2026-11-07 WSL 已驗）/ Review of `18606cd..923b17e`: ten findings; finding 1's fix was measured broken on Windows and re-fixed, 2 verified on Linux 2026-12-21 including the fixed branch under seccomp (7 verified on WSL 2026-11-07)
+## 2026-10-14 對 `18606cd..923b17e` 的審查：十項發現 ▸ 🟢 已修，待驗的第 1、2、7 項都已在各自平台驗過（2026-12-21 起）；~~🟡 已修，macOS 已驗；~~第 1 項的修法在 Windows 實測是壞的、已另修，~~第 2、7 項仍待 Linux~~ ~~第 2 項仍待 Linux~~ ~~第 2 項 Linux 已驗一部分~~ 第 2 項 Linux 已驗（2026-12-21，含以 seccomp 觸發的修正分支）（第 7 項 2026-11-07 WSL 已驗）/ Review of `18606cd..923b17e`: ten findings; finding 1's fix was measured broken on Windows and re-fixed, 2 verified on Linux 2026-12-21 including the fixed branch under seccomp (7 verified on WSL 2026-11-07)
 
 **範圍**：`18606cd..923b17e`（約 3,981 行新增）。修正前後各在 macOS 上重建並跑 `test/` 全部 23 支，
 兩次皆 23 支以 0 結束；`test_patch_drop.zsh` 由 12 項變 16 項。

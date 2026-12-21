@@ -4563,7 +4563,26 @@ way (untested). Workaround: exclude `.git` files too, or build the drop from `gi
 Possible fix: ask git (`git rev-parse --git-dir`) in all three places, with a test on a copy
 that carries a broken `.git` file.
 
-## 2026-10-14 對 `18606cd..923b17e` 的審查：十項發現 ▸ 🟡 已修，macOS 已驗；第 1 項的修法在 Windows 實測是壞的、已另修，~~第 2、7 項仍待 Linux~~ ~~第 2 項仍待 Linux~~ 第 2 項 Linux 已驗一部分（2026-12-21；探測架不起來的分支需 seccomp，未驗）（第 7 項 2026-11-07 WSL 已驗）/ Review of `18606cd..923b17e`: ten findings; finding 1's fix was measured broken on Windows and re-fixed, 2 partly verified on Linux 2026-12-21 (7 verified on WSL 2026-11-07)
+## 沙箱拒絕 AF_INET 的 socket 或 bind 時，`-test` 啟動子行程後以 SIGSEGV 結束 ▸ ⚪ 待決定 / Where a sandbox denies AF_INET sockets or bind, `-test` dies of SIGSEGV once it starts a subprocess ▸ awaiting a decision
+
+**發現**：2026-12-21 在雲端 Linux 上驗證 `loopbackConnects` 時（見下方審查第 2 項），以 seccomp 讓
+`socket(AF_INET)` 或 `bind()` 回 EACCES。探測照 2026-10-14 的修正判為「無從判斷」並放行；接著
+Foundation 的 `Process` 建立 CFSocket 的 wakeup socket pair，用的正是同樣的呼叫，印出「Could not create
+wakeup socket pair for CFSocket!!!」後整個行程以 SIGSEGV 結束（rc 139）。修正前這種情況會以 1 結束，但訊息
+是錯的（叫人啟用一個本來就啟用的 loopback）。
+
+**要決定的**：在這種沙箱裡，子行程本來就跑不起來。可選：(a) 維持現狀；(b) `socket()` 或 `bind()` 以
+EACCES／EPERM 失敗時也拒絕，但換一則正確的訊息（「沙箱不允許 AF_INET socket，Foundation 無法啟動子行程」），
+以 1 結束而不是崩潰。只影響 `-test`（唯一啟動子行程的地方）。
+
+Found while verifying loopbackConnects under seccomp: with socket(AF_INET) or bind() denied, the
+probe lets the subprocess through (as fixed on 2026-10-14), and Foundation's Process then needs
+the same calls for its CFSocket wakeup pair and the process dies of SIGSEGV (rc 139). Before the
+fix this exited 1 with a wrong message. Options: keep it, or refuse on EACCES/EPERM too with a
+correct message ("the sandbox denies AF_INET sockets"), exiting 1 instead of crashing. Only
+`-test` starts subprocesses.
+
+## 2026-10-14 對 `18606cd..923b17e` 的審查：十項發現 ▸ 🟡 已修，macOS 已驗；第 1 項的修法在 Windows 實測是壞的、已另修，~~第 2、7 項仍待 Linux~~ ~~第 2 項仍待 Linux~~ ~~第 2 項 Linux 已驗一部分~~ 第 2 項 Linux 已驗（2026-12-21，含以 seccomp 觸發的修正分支）（第 7 項 2026-11-07 WSL 已驗）/ Review of `18606cd..923b17e`: ten findings; finding 1's fix was measured broken on Windows and re-fixed, 2 verified on Linux 2026-12-21 including the fixed branch under seccomp (7 verified on WSL 2026-11-07)
 
 **範圍**：`18606cd..923b17e`（約 3,981 行新增）。修正前後各在 macOS 上重建並跑 `test/` 全部 23 支，
 兩次皆 23 支以 0 結束；`test_patch_drop.zsh` 由 12 項變 16 項。
@@ -4571,7 +4590,7 @@ that carries a broken `.git` file.
 | # | 位置 | 問題 | 修法 | 驗證 |
 | --- | --- | --- | --- | --- |
 | 1 | `swift_tar.swift` `winStat` | 任何 reparse point 都被當成 symlink；去重檔、AppExecLink、WSL 檔、雲端佔位檔被存成目標為空的連結，內容遺失而結束碼為 0 | ~~只有在讀得出連結目的地時，reparse 位元才算數~~ → **此修法在 Windows 實測是壞的**：dangling symlink 的 `destinationOfSymbolicLink` 也回 nil（與 junction 無異），於是修好 junction 的同時把 dangling 連結又弄壞。已改以 reparse **tag**（`IO_REPARSE_TAG_SYMLINK` 或 `IO_REPARSE_TAG_LX_SYMLINK`）分類、並以 `FSCTL_GET_REPARSE_POINT` 讀目標——見「2026-10-14 `4d24b8d` 的 code review」條目 | **Windows 已驗（2026-10-14，Win 端 session）**：原修法令 `-c` exit 1「cannot open f20_dangling」；tag 修法後 readahead 16/0、junction 端到端內容保留 |
-| 2 | `swift_tar.swift` `loopbackConnects` | 探測架不起來（拿不到 socket、bind 被拒）也回答「不行」，於是拒絕所有子行程 | 只有連線未完成、或 bind 得到 `EADDRNOTAVAIL` 才算「不行」 | ~~**未驗：Linux 專屬程式碼，本機不編譯它**~~ **Linux 已驗一部分（2026-12-21，雲端 Linux x86_64，0.2.2 musl）**：`lo` 未啟用（`unshare -n`）時 `-test` 立刻以 1 結束並印 loopback 訊息；`lo` 正常時不出現。修法本身的分支（拿不到 socket、bind 被拒）要 seccomp 才觸發得了，未驗；縮小 `ulimit -n` 會先在載入器、CFSocket 失敗，量不到探測。`test/test_loopback_probe.zsh` / Partly verified on Linux: lo down refuses at once, lo up never does; the probe-failure branch itself needs seccomp and is not verified |
+| 2 | `swift_tar.swift` `loopbackConnects` | 探測架不起來（拿不到 socket、bind 被拒）也回答「不行」，於是拒絕所有子行程 | 只有連線未完成、或 bind 得到 `EADDRNOTAVAIL` 才算「不行」 | ~~**未驗：Linux 專屬程式碼，本機不編譯它**~~ **Linux 已驗（2026-12-21，雲端 Linux x86_64，0.2.2 musl）**：`lo` 未啟用（`unshare -n`）時 `-test` 立刻以 1 結束並印 loopback 訊息；`lo` 正常時不出現。修法本身的分支以 seccomp 觸發（`socket(AF_INET)` 或 `bind()` 回 EACCES）：strace 顯示探測的第一個呼叫被拒後，`-test` 照常啟動 `tar --version`，沒有 loopback 訊息。之後 Foundation 的 CFSocket 需要同樣的呼叫，行程以 SIGSEGV（rc 139）結束——見下方「沙箱裡 Foundation 崩潰」條目。發布過的 Linux 版最早是 0.1.5（修正之後），所以未能對修正前的程式實測。`test/test_loopback_probe.zsh` 4 項 / Verified on Linux, the fixed branch included (seccomp): the probe's call is denied and the subprocess still starts, with no loopback message; Foundation then dies of SIGSEGV |
 | 3 | `libarchive_zip_bridge.c` | 執行中變大的檔案：`-n 1` 以錯誤結束，多執行緒卻讀到 EOF 並存下，且記憶體不受視窗上限約束 | 兩條路徑都只讀到列出時的大小 | macOS 實測，見下 |
 | 4 | `swift_tar.swift` `-test` | 找不到標準 tar 時印「略過」並以 0 結束 | 改為印出 FAIL 並以 1 結束 | macOS：PATH 清空時 rc=1 |
 | 5 | `patch/apply_patches.zsh` | 無 git 時逐行在整個檔案找，新增行已存在於別處的 patch 被判為已套用；`patch` 的輸出被丟掉 | 以 hunk 為單位連同前後文比對；失敗時印出 git 或 `patch` 的輸出 | 新增 4 項測試，對舊腳本 3 項失敗 |

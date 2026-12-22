@@ -4724,7 +4724,7 @@ state, not a test bug. But the `grep | sed` at line 318 matched nothing then, an
 the script; it is now `sed -n …p` alone, so a stale manifest fails only those cases (measured on
 the Mac with a stale manifest: 41/5, the three publish.zsh checks still ran).
 
-## 建立封存時，無法讀取的目錄被靜默當成空目錄，結束碼 0 ▸ 🟢 已修 2026-10-22（macOS、Linux 編譯；Windows 待驗）/ On create, an unreadable directory is silently taken as empty and the exit status is 0 ▸ fixed (Windows to verify)
+## 建立封存時，無法讀取的目錄被靜默當成空目錄，結束碼 0 ▸ 🟢 已修 2026-10-22（Windows 2026-12-22 已驗）/ On create, an unreadable directory is silently taken as empty and the exit status is 0 ▸ fixed (verified on Windows 2026-12-22)
 
 使用者發現：`chmod 000` 的目錄，swift_tar `-c` 只收進目錄本身的標頭，裡面的內容不見，沒有任何訊息，
 結束碼 0。brew 的 0.1.1（`v0.1.1 / d3e2f887`）與 0.1.2 試建（`v0.1.1-7-g4452c3c2`）都一樣，直接把
@@ -4776,7 +4776,18 @@ suite passes (`test_no_lzfse` could not run, unrelated, see the next entry); the
 cross build compiles without warnings. The Windows branch still needs building and testing on
 Windows.
 
-## `--zip` 遇到讀不到的目錄或檔案時中止，留下空的或不完整的 zip ▸ 🟢 已修 2026-10-22（macOS；Windows 待驗）/ `--zip` stops at an unreadable directory or file, leaving an empty or partial zip ▸ fixed (Windows to verify)
+**Windows 已驗 2026-12-22**：`test_unreadable.zsh` 改以 `icacls` 拒絕 (RD) 在 Windows 上執行（提升權限的 runner
+先移除 SeBackupPrivilege），`297c797` 的 CI 為 29／0，tar 路徑的各項在 `962c558` 首次執行即通過。與 POSIX 的差異
+（未改）：Windows 上兩者都回報為 `Cannot stat`，而讀不到的目錄連自身的標頭也不收入，因為 Foundation 的
+`attributesOfItem` 以讀取方式開啟；仍有回報、仍以 1 結束。
+
+**Verified on Windows 2026-12-22**: `test_unreadable.zsh` now runs there with `icacls` (RD) denies (an
+elevated runner drops SeBackupPrivilege first); 29/0 on CI at `297c797`, and the tar checks passed on
+their first run at `962c558`. One difference from POSIX, left as is: both are reported as `Cannot stat`,
+and an unreadable directory's own header is left out too, because Foundation's `attributesOfItem`
+opens for reading. It is still reported and still exits 1.
+
+## `--zip` 遇到讀不到的目錄或檔案時中止，留下空的或不完整的 zip ▸ 🟢 已修 2026-10-22（Windows 2026-12-22 已驗，另修兩個錯誤）/ `--zip` stops at an unreadable directory or file, leaving an empty or partial zip ▸ fixed (verified on Windows 2026-12-22, two more bugs fixed)
 
 tar 路徑修好之後，`--zip` 是唯一仍不同的建立路徑。對同一棵樹（`src/locked` 為 000）：
 `swift_tar: I/O error: archive_read_next_header: src/locked: Couldn't visit directory`，rc 1，留下的 zip
@@ -4814,6 +4825,23 @@ archive_write_free), the same message as the tar path is returned and Swift exit
 `test_unreadable.zsh` gains three checks for each of sorted, `--zip-unsorted` and `-n 1`: 25/0
 after, 7/18 on 0.1.1. The unsorted walk names an unreadable file in libarchive's words (`Can't
 open 'c.txt'`, base name only), still reported and counted.
+
+**Windows 已驗 2026-12-22，並修正兩個錯誤**：首次在 Windows CI 執行（`962c558`）為 26／3，`297c797` 修正後 29／0，
+Linux musl 兩個架構的 CI 亦通過。
+1. 排序走訪輪到檔案時重讀它，`read_child_entry` 把 ARCHIVE_FAILED 當成致命：Windows 上一個讀不到的空檔案就使 ZIP
+   缺少其餘內容；任何平台上，列出之後才消失的檔案也一樣（Linux 以 0.2.2 重現）。現在回報、計數、略過。
+2. Windows 的 `--zip-unsorted` 把讀不到的 `src/locked` 報成 `src/ok`：bridge 猜最近一次 descend 的目錄，而
+   libarchive 後進先出。patch 0004 現在也在該處替項目填上名稱。
+0.2.2 含這兩個錯誤，修正待下一版發行。
+
+**Verified on Windows 2026-12-22, with two bugs fixed**: 26/3 on its first Windows CI run (`962c558`),
+29/0 after the fixes in `297c797`; both Linux musl CI jobs pass too. (1) The sorted walk reads each
+file again at its turn, and `read_child_entry` took ARCHIVE_FAILED as fatal: one unreadable empty file
+on Windows, or on any platform a file that vanished after being listed (reproduced on Linux with
+0.2.2), left the ZIP without the rest. It is now reported, counted and skipped. (2) `--zip-unsorted`
+on Windows blamed `src/ok` for an unreadable `src/locked`: the bridge guessed the directory last
+descended into, but libarchive works last in, first out. Patch 0004 now names the entry there too.
+0.2.2 has both bugs; the fixes wait for the next release.
 
 ## `test_no_lzfse.zsh` 以 `--install` 覆寫 `/opt/homebrew/bin/swift_tar` ▸ 🟢 已修 2026-10-22 / `test_no_lzfse.zsh` installs over `/opt/homebrew/bin/swift_tar` ▸ fixed
 

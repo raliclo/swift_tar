@@ -500,15 +500,20 @@ bench "lz4"    "--lz4"   "big.tar.lz4"
 bench "zip"    "--zip"   "big.zip"
 # LZFSE-family codecs exist only in the full build. In the --no-lzfse build the
 # flags are rejected outright (exit 1), which under `set -e` would abort this
-# script, so probe -h for support and skip them instead.
+# script, so probe --help for support and skip them instead.
 # They used to be accepted and ignored, producing a misleading ratio 1.000 row;
 # the probe was added for that and is still required, now for the opposite
 # reason -- the failure it avoids became loud rather than silent.
 # LZFSE 家族 codec 僅存在於全功能版。--no-lzfse 版會直接拒絕這些旗標（exit 1），在
-# `set -e` 下會中止本腳本，故先探測 -h 是否支援，不支援就略過。
+# `set -e` 下會中止本腳本，故先探測 --help 是否支援，不支援就略過。
 # 這些旗標從前是被接受後忽略，會產生誤導的 ratio 1.000 那一列；此探測原為該情況而加，
 # 現在仍然必要，但理由相反——它所迴避的失敗已從靜默變為顯性。
-if "$ST" -h 2>&1 | grep -q -- "--bvx3-optimal"; then
+# The probe asked `-h` until 2026-12-22, which is --dereference and prints no help, so the full build
+# skipped both rows too. The text is held in a variable: `| grep -q` under pipefail can fail on SIGPIPE.
+# 2026-12-22 之前以 `-h` 探測，但 `-h` 是 --dereference，不會印出說明，所以完整版也略過這兩列。說明文字先存進
+# 變數：在 pipefail 下，`| grep -q` 可能因 SIGPIPE 而失敗。
+help_text="$("$ST" --help)"
+if [[ "$help_text" == *--bvx3-optimal* ]]; then
   bench "bvx3-optimal"   "--bvx3-optimal"   "big.tar.bvx3"
   bench "other3-optimal" "--other3-optimal" "big.tar.other3"
 else

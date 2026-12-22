@@ -225,7 +225,7 @@ Releases are the public build (no LZFSE), one `.tar.zst` per platform on the
 static, needs nothing; Linux ships musl only), `macos-{x86_64,arm64}` and
 `windows-{x86_64,arm64}` (the Swift runtime DLLs ride along). Releases up to
 0.1.5 named the musl build `linux-<arch>`.
-From the release after 0.2.2, the files needed to run also come uncompressed, for
+From 0.2.3 on, the files needed to run also come uncompressed, for
 a machine with no zstd or tar yet. Each one is a separate asset named
 `swift_tar-<version>-<platform>-<file>`: the executable, plus on Windows every DLL.
 Each platform also gets a `swift_tar-<version>-<platform>.files.sha256` manifest
@@ -237,7 +237,7 @@ Every archive from 0.2.0 on carries a GitHub build-provenance attestation, which
 shows that it was built by this repository's workflow from the tagged commit:
 
 ```sh
-gh attestation verify swift_tar-0.2.2-linux-x86_64-musl.tar.zst -R raliclo/swift_tar
+gh attestation verify swift_tar-0.2.3-linux-x86_64-musl.tar.zst -R raliclo/swift_tar
 ```
 
 ```sh
@@ -251,13 +251,13 @@ scoop bucket add lzfse2 https://github.com/raliclo/lzfse2
 scoop install lzfse2/swift_tar
 
 # Linux (x86-64 or aarch64) — fully static: extract and put swift_tar on PATH
-sha256sum -c swift_tar-0.2.2-linux-x86_64-musl.tar.zst.sha256
-zstd -dc swift_tar-0.2.2-linux-x86_64-musl.tar.zst | tar -xf -
+sha256sum -c swift_tar-0.2.3-linux-x86_64-musl.tar.zst.sha256
+zstd -dc swift_tar-0.2.3-linux-x86_64-musl.tar.zst | tar -xf -
 
 # Any platform, without brew or scoop — install.zsh picks this machine's archive,
 # checks its .sha256 and puts swift_tar in ~/.local/bin (needs curl, zstd, tar)
 zsh install.zsh                    # latest release; on Linux the -musl build
-zsh install.zsh 0.2.2 --prefix /opt/swift_tar
+zsh install.zsh 0.2.3 --prefix /opt/swift_tar
 ```
 
 ### Making a release

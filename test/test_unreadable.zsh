@@ -236,7 +236,10 @@ if [ "$rc" = 1 ] && grep -qF "$DIR_MSG" dir.err \
 else bad "directory only: reported, exit 1, the rest archived (rc $rc, got: ${got//$'\n'/ })"; fi
 
 # An empty file that cannot be read must not end the run either, whichever way the walk meets it.
-# 讀不到的空檔案同樣不得中止整次執行，不論走訪以哪種方式遇到它。
+# Leaving it out must be said and exit 1; storing it (an empty file loses nothing) may exit 0.
+# Until 2026-12-22 the sorted --zip walk on Windows stopped here.
+# 讀不到的空檔案同樣不得中止整次執行，不論走訪以哪種方式遇到它。不收入就必須說出來並以 1 結束；
+# 收入（空檔案沒有損失任何東西）則可以 0 結束。2026-12-22 之前 Windows 上排序的 --zip 會停在這裡。
 unlock
 mkdir -p empty
 : > empty/a.txt
@@ -246,7 +249,10 @@ for v in "" "--zip" "--zip --zip-unsorted" "--zip -n 1"; do
   label="empty unreadable file, -c${v:+ $v}"
   rm -f e.arc
   rc=0; st -cf e.arc ${=v} empty 2>e.err || rc=$?
-  if st -tf e.arc >/dev/null 2>&1 && members e.arc | grep -qx 'empty/b.txt'; then
+  got=$(members e.arc)
+  if st -tf e.arc >/dev/null 2>&1 \
+     && { { [ "$got" = $'empty/\nempty/a.txt\nempty/b.txt' ] && [ "$rc" = 0 ]; } \
+          || { [ "$got" = $'empty/\nempty/b.txt' ] && [ "$rc" = 1 ] && grep -q 'empty/a\.txt' e.err; }; }; then
     ok "$label: the rest is archived"
   else bad "$label: the rest is archived (rc $rc; $(tr '\n' ' ' < e.err | head -c 300))"; fi
 done

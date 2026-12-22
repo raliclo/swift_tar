@@ -264,9 +264,12 @@ libarchive on Linux) do not define `SWIFT_TAR_ZIP_PARALLEL` and compress on one 
 
 ### `libarchive/0004-windows-name-unstatable-entry.patch`
 
-**改什麼**:只動 `archive_read_disk_windows.c` 一處,只增不減。`next_entry` 在 stat 不到檔案、
+**改什麼**:只動 `archive_read_disk_windows.c` 兩處,只增不減。`next_entry` 在 stat 不到檔案、
 回傳 `"%ls: Cannot stat"` 之前,先 `archive_entry_copy_pathname_w(entry, tree_current_path(t))`
-——同一個函式裡的 `"Couldn't open %ls"` 本來就是先命名再失敗。
+——同一個函式裡的 `"Couldn't open %ls"` 本來就是先命名再失敗。2026-12-22 起,回傳
+`"%ls: Couldn't visit directory"` 之前也這樣做(路徑為空,即運算元本身找不到時除外):目錄在
+libarchive 的堆疊上後進先出,`--zip-unsorted` 的 bridge 猜不出是哪一個,曾把讀不到的 `src/locked`
+報成 `src/ok`(`test/test_unreadable.zsh`)。
 
 **為什麼**:libarchive 以 `%ls` 把名稱格式化進錯誤字串,在 Windows 上會經 "C" locale 轉換,
 大於 U+00FF 的字元各變成一個 `?`。2026-11-07 實測(字碼頁 950):`한글.txt` 與 `😀.txt` 讀不到時,
@@ -293,7 +296,10 @@ POSIX 建置照舊套用全部,0004 在那裡改的檔案不會被編譯。
 Names the entry before libarchive's Windows disk reader fails with "Cannot stat", as its
 "Couldn't open" path already does, so the bridge can report the file under its UTF-8 name;
 libarchive formats the name with %ls through the "C" locale, and `한글.txt` and `😀.txt` both
-came out as `src/??.txt`. Windows applies this patch alone, naming it to `apply_patches.zsh`
+came out as `src/??.txt`. Since 2026-12-22 it does the same before "Couldn't visit directory"
+(unless the path is empty: the operand itself was not found), because directories wait on a stack
+and the bridge guessed wrong for `--zip-unsorted`, blaming `src/ok` for an unreadable `src/locked`
+(`test/test_unreadable.zsh`). Windows applies this patch alone, naming it to `apply_patches.zsh`
 and reverting it in a trap; 0001-0003 stay off Windows -- 0001 acts only on Apple, 0003 is
 called only under `SWIFT_TAR_ZIP_PARALLEL`, which Windows does not define, and 0002 would turn a data-less FIFO member from an empty file into a skipped one there. POSIX
 builds apply everything as before; the file 0004 touches is not compiled on them. Run the

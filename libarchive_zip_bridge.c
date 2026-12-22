@@ -1043,6 +1043,13 @@ typedef struct {
  * 先把路徑從堆疊彈出才格式化訊息，於是名稱是空的——或者，2026-10-31 實測，是記憶體殘渣（環境
  * 變數字串）——不存在的 `不存在的檔案.txt` 被回報成「swift_tar: : Couldn't visit directory」。
  * POSIX 的 reader 保留名稱，所以 POSIX 不變。
+ * NULL when the caller cannot know which directory that is: the unsorted walk below its operand,
+ * where libarchive takes the last directory pushed first. Until 2026-12-22 that walk passed the
+ * one it descended into last, and with src/locked unreadable next to src/ok it blamed src/ok.
+ * The name then comes from the entry, which patch/libarchive/0004 fills in.
+ * 呼叫端無從得知是哪個目錄時為 NULL：即不排序的走訪在運算元之下時，因為 libarchive 先處理最後推入的
+ * 目錄。2026-12-22 之前該走訪傳入最近一次 descend 的目錄，於是 src/locked 讀不到、旁邊有 src/ok 時，
+ * 怪到 src/ok 頭上。此時名稱取自項目，由 patch/libarchive/0004 填入。
  *
  * `entry` is the one archive_read_next_header2 was filling. Windows names a file that could not be
  * stat'ed or opened from it, not from the message: libarchive renders the wide path there in the
@@ -1067,6 +1074,9 @@ static int next_header_action(int status, struct archive *disk, zip_pipeline *pi
         const char *reason = archive_reason(disk);
         size_t reason_len = strlen(reason);
 
+        if (visiting == NULL && archive_entry_pathname_w(entry) != NULL) {
+            visiting = entry_sort_name(entry);
+        }
         if (visiting != NULL && reason_len >= sizeof(visit_failed) - 1 &&
             strcmp(reason + reason_len - (sizeof(visit_failed) - 1), visit_failed) == 0) {
             char named[1024];
@@ -1131,18 +1141,24 @@ static int is_ancestor(const ancestor *chain, la_int64_t dev, la_int64_t ino) {
 }
 
 /* Read one name's entry from its path. `physical` reads a link as the link whatever -h
- * says. Returns NULL with the error set.
- * 依路徑讀出一個名稱的項目。`physical` 表示不論 -h 為何，都把連結當成連結本身來讀。失敗時回傳
- * NULL 並設好錯誤。 */
-static struct archive_entry *read_child_entry(sorted_walk *walk,
-                                              const sorted_child *child,
-                                              int physical) {
+ * says. Returns 1 with *out set, 0 when this one cannot be read (reported, counted, to be
+ * skipped, as next_header_action does), or -1 with the error set. Until 2026-12-22 the second
+ * case ended the run: on Windows an unreadable empty file gets this far, because the listing
+ * opens only files that have data, and one was enough to leave the ZIP without the rest.
+ * 依路徑讀出一個名稱的項目。`physical` 表示不論 -h 為何，都把連結當成連結本身來讀。回傳 1 並設好
+ * *out；0 表示讀不到這一項（已回報並計數，應略過，與 next_header_action 相同）；-1 表示已設好錯誤。
+ * 2026-12-22 之前第二種情況會結束整次執行：Windows 上讀不到的空檔案會走到這裡，因為列出時只開啟有
+ * 資料的檔案，而只要一個就足以讓 ZIP 缺少其餘內容。 */
+static int read_child_entry(sorted_walk *walk, const sorted_child *child, int physical,
+                            struct archive_entry **out) {
     struct archive_entry *entry = archive_entry_new();
     int status;
 
+    *out = NULL;
+
     if (entry == NULL) {
         set_error(walk->error_buffer, walk->error_capacity, "archive_entry_new failed");
-        return NULL;
+        return -1;
     }
 #ifdef _WIN32
     archive_entry_copy_pathname_w(entry, child->pathname);
@@ -1154,13 +1170,21 @@ static struct archive_entry *read_child_entry(sorted_walk *walk,
     if (physical && walk->follow_symlinks) archive_read_disk_set_symlink_physical(walk->stat_disk);
     status = archive_read_disk_entry_from_file(walk->stat_disk, entry, -1, NULL);
     if (physical && walk->follow_symlinks) archive_read_disk_set_symlink_logical(walk->stat_disk);
+    if (status == ARCHIVE_FAILED) {
+        note_unreadable(&walk->pipeline->unreadable, child->sort_name,
+                        "cannot read, left out", "無法讀取，未收入",
+                        archive_errno(walk->stat_disk));
+        archive_entry_free(entry);
+        return 0;
+    }
     if (status < ARCHIVE_OK) {
         set_archive_error(walk->error_buffer, walk->error_capacity,
                           "archive_read_disk_entry_from_file", walk->stat_disk);
         archive_entry_free(entry);
-        return NULL;
+        return -1;
     }
-    return entry;
+    *out = entry;
+    return 1;
 }
 
 /* Open the disk reader on an operand, which arrives from Swift as UTF-8. Windows goes through
@@ -1328,8 +1352,13 @@ static int add_sorted_tree(sorted_walk *walk, const char *path, const sorted_chi
              * 它指回這次走訪已經身在其中的目錄。把它當成連結本身；只有在它其實不是連結時才
              * 走進去。 */
             archive_entry_free(entry);
-            entry = read_child_entry(walk, child, 1);
-            if (entry == NULL) goto close_reader;
+            status = read_child_entry(walk, child, 1, &entry);
+            if (status < 0) goto close_reader;
+            if (status == 0) {
+                free_child(child);
+                --child_count;
+                continue;
+            }
             child->is_directory = archive_entry_filetype(entry) == AE_IFDIR;
         }
         if (!child->is_directory && archive_entry_filetype(entry) != AE_IFREG) {
@@ -1354,8 +1383,9 @@ static int add_sorted_tree(sorted_walk *walk, const char *path, const sorted_chi
         entry = child->entry;
         child->entry = NULL;
         if (entry == NULL) {
-            entry = read_child_entry(walk, child, 0);
-            if (entry == NULL) goto cleanup;
+            status = read_child_entry(walk, child, 0, &entry);
+            if (status < 0) goto cleanup;
+            if (status == 0) continue;
         }
 
         status = pipeline_add(walk->pipeline, entry);
@@ -1387,7 +1417,7 @@ static int add_path(zip_pipeline *pipeline,
     struct archive *disk = archive_read_disk_new();
     struct archive *stat_disk = NULL;
     struct archive_entry *entry = NULL;
-    char *descended = NULL;
+    int descended = 0;
     int result = -1;
     int status;
 
@@ -1488,11 +1518,10 @@ static int add_path(zip_pipeline *pipeline,
             entry = NULL;
             break;
         }
-        /* The directory listed next is the operand at first, then the one last descended
-         * into; see next_header_action. / 接下來要列出的目錄，起初是運算元，之後是最近一次
-         * descend 進去的那個；見 next_header_action。 */
+        /* Only the operand is known to be listed next; see next_header_action.
+         * 只有運算元可以確定是接下來要列出的；見 next_header_action。 */
         status = next_header_action(status, disk, pipeline,
-                                    descended != NULL ? descended : path, entry,
+                                    descended ? NULL : path, entry,
                                     error_buffer, error_capacity);
         if (status < 0) goto cleanup;
         if (status == 0) {
@@ -1508,12 +1537,7 @@ static int add_path(zip_pipeline *pipeline,
         }
 
         if (archive_read_disk_can_descend(disk)) {
-            free(descended);
-            descended = copy_string(entry_sort_name(entry));
-            if (descended == NULL) {
-                set_error(error_buffer, error_capacity, "out of memory while listing files");
-                goto cleanup;
-            }
+            descended = 1;
             archive_read_disk_descend(disk);
         }
 
@@ -1525,7 +1549,6 @@ static int add_path(zip_pipeline *pipeline,
 
 cleanup:
     if (entry != NULL) archive_entry_free(entry);
-    free(descended);
     if (stat_disk != NULL) archive_read_free(stat_disk);
     archive_read_free(disk);
     return result;

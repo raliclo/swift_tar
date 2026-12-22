@@ -1,8 +1,25 @@
 diff --git a/libarchive/archive_read_disk_windows.c b/libarchive/archive_read_disk_windows.c
-index da5bb091..22debfeb 100644
+index da5bb09..70a7e4b 100644
 --- a/libarchive/archive_read_disk_windows.c
 +++ b/libarchive/archive_read_disk_windows.c
-@@ -958,6 +958,19 @@ next_entry(struct archive_read_disk *a, struct tree *t,
+@@ -926,6 +926,16 @@ next_entry(struct archive_read_disk *a, struct tree *t,
+ 			a->archive.state = ARCHIVE_STATE_FATAL;
+ 			return (ARCHIVE_FATAL);
+ 		case TREE_ERROR_DIR:
++			/* swift_tar: name the entry here too; directories
++			 * wait on a stack, so the caller cannot tell which
++			 * one this is. The path is empty (its buffer stale)
++			 * when the operand itself could not be found.
++			 * swift_tar：這裡也替項目填上名稱；目錄在堆疊上等候，
++			 * 呼叫端無從得知是哪一個。運算元本身找不到時，路徑
++			 * 是空的（緩衝區為殘留內容）。 */
++			if (archive_strlen(&t->path) > 0)
++				archive_entry_copy_pathname_w(entry,
++				    tree_current_path(t));
+ 			archive_set_error(&a->archive, t->tree_errno,
+ 			    "%ls: Couldn't visit directory",
+ 			    tree_current_path(t));
+@@ -958,6 +968,19 @@ next_entry(struct archive_read_disk *a, struct tree *t,
  		case TREE_REGULAR:
  			lst = tree_current_lstat(t);
  			if (lst == NULL) {

@@ -34,11 +34,11 @@
 class SwiftTar < Formula
   desc "Multi-core tar archiver: gzip, bzip2, xz, zstd, lz4, ZIP/ZIP64, encryption"
   homepage "https://github.com/raliclo/swift_tar"
-  version "0.2.2"
+  version "0.2.3"
   license "GPL-3.0-only"
 
-  url "https://github.com/raliclo/swift_tar/releases/download/v0.2.2/swift_tar-0.2.2-macos-arm64.tar.zst"
-  sha256 "375b7e9eef58eca86627ae5f48f8580bd88288f1aff4ced14ca001fe8d3bb272"
+  url "https://github.com/raliclo/swift_tar/releases/download/v0.2.3/swift_tar-0.2.3-macos-arm64.tar.zst"
+  sha256 "289773104cb5b74661a76654b7adaa454364d79febdb57b9242115bdd54707ce"
 
   depends_on arch: :arm64
   depends_on :macos
@@ -57,6 +57,6 @@ class SwiftTar < Formula
     mkdir testpath/"out"
     system bin/"swift_tar", "-x", "-f", testpath/"a.tar.gz", "-C", testpath/"out"
     assert_equal "pkg,license\nzlib,MIT\n", (testpath/"out/a.txt").read
-    assert_match "swift_tar 0.2.2 (v0.2.2 / ", shell_output("#{bin}/swift_tar --version")
+    assert_match "swift_tar 0.2.3 (v0.2.3 / ", shell_output("#{bin}/swift_tar --version")
   end
 end
